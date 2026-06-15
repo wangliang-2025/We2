@@ -10,6 +10,7 @@ import { formatDate, cn } from "@/lib/utils";
 import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { EmojiPicker } from "@/components/emoji-picker";
 
 const interactions = [
   { type: "poke", emoji: "👉", labelKey: "chat.poke", sentKey: "chat.pokeSent", color: "from-amber-300 to-orange-400" },
@@ -164,6 +165,7 @@ export default function ChatPage() {
             >
               <ImageIcon size={16} />
             </button>
+            <EmojiPicker onPick={(emoji) => setText((prev) => prev + emoji)} />
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}

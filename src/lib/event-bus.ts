@@ -10,9 +10,10 @@ export type RealtimeEvent = {
     | "apology"       // 收到道歉
     | "diary"         // 新日记
     | "photo"         // 新照片
-    | "status"        // 对方改了头像/心情
+    | "status"        // 对方改了头像/心情/上下线
+    | "draw"          // 涂鸦板同步
     | "ping";         // SSE 保活
-  actorId?: string;   // 触发者 userId（自己触发的事件可过滤不推送给自己）
+  actorId?: string;
   payload?: Record<string, unknown>;
   ts: number;
 };

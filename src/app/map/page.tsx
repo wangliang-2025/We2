@@ -8,6 +8,7 @@ import { store, type Place } from "@/lib/storage";
 import { MapPinned, Plus, Trash2, X, MapPin, Heart } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { MapView } from "@/components/map-view";
 
 const placeEmojis = ["📍", "🏔️", "🏖️", "🏛️", "🌃", "🎡", "🌸", "🍜", "☕", "🏰", "✈️", "🚂"];
 
@@ -59,6 +60,8 @@ export default function MapPage() {
           <div className="text-xs opacity-60 mt-0.5">{t("map.wishCount", { n: wish.length })}</div>
         </GlassCard>
       </div>
+
+      <MapView places={places} />
 
       <div className="glass glass-highlight rounded-2xl p-1.5 inline-flex gap-1">
         <button

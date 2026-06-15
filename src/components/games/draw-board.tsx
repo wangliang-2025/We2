@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
-import { Brush, Eraser, RotateCcw, Download } from "lucide-react";
+import { Brush, Eraser, RotateCcw, Download, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const colors = [
@@ -70,12 +70,47 @@ export function DrawBoard() {
     ctx.moveTo(last.current!.x, last.current!.y);
     ctx.lineTo(pos.x, pos.y);
     ctx.stroke();
+    const lastPos = last.current!;
+    broadcastStroke(lastPos.x, lastPos.y, pos.x, pos.y);
     last.current = pos;
   };
 
   const onUp = () => {
     drawing.current = false;
     last.current = null;
+  };
+
+  useEffect(() => {
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource("/api/events");
+      es.onmessage = (ev) => {
+        try {
+          const event = JSON.parse(ev.data);
+          if (event.type !== "draw") return;
+          if (!canvasRef.current) return;
+          const ctx = canvasRef.current.getContext("2d");
+          if (!ctx) return;
+          const d = event.payload as { x1: number; y1: number; x2: number; y2: number; color: string; erasing: boolean; size: number };
+          ctx.globalCompositeOperation = d.erasing ? "destination-out" : "source-over";
+          ctx.strokeStyle = d.color;
+          ctx.lineWidth = d.erasing ? d.size * 4 : d.size;
+          ctx.beginPath();
+          ctx.moveTo(d.x1, d.y1);
+          ctx.lineTo(d.x2, d.y2);
+          ctx.stroke();
+        } catch {}
+      };
+    } catch {}
+    return () => { if (es) es.close(); };
+  }, []);
+
+  const broadcastStroke = (x1: number, y1: number, x2: number, y2: number) => {
+    fetch("/api/draw", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x1, y1, x2, y2, color, erasing, size }),
+    }).catch(() => {});
   };
 
   const clear = () => {
@@ -101,6 +136,7 @@ export function DrawBoard() {
           <Brush size={18} />
         </div>
         <h2 className="font-bold">{t("games.draw")}</h2>
+        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-green-100 dark:bg-green-900/40 text-green-600 flex items-center gap-1"><Users size={9} /> 实时同步</span>
       </div>
       <p className="text-xs opacity-70 mb-4 ml-11">{t("games.drawDesc")}</p>
 
