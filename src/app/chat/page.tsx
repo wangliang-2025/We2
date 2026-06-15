@@ -5,8 +5,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Message, type Bottle } from "@/lib/storage";
+import { api } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown } from "lucide-react";
+import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 
@@ -28,6 +29,19 @@ export default function ChatPage() {
   const floatIdRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const imgRef = useRef<HTMLInputElement>(null);
+
+  const sendImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const result = await api.uploadImage(file);
+      store.messages.add({ text: `[图片] ${result.url}`, type: "text" });
+    } catch (err) {
+      alert(`图片发送失败：${err instanceof Error ? err.message : err}`);
+    }
+    if (imgRef.current) imgRef.current.value = "";
+  };
 
   useEffect(() => {
     const refresh = () => setMessages(store.messages.list());
@@ -136,6 +150,20 @@ export default function ChatPage() {
             ))}
           </div>
           <div className="flex gap-2">
+            <input
+              ref={imgRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={sendImage}
+            />
+            <button
+              onClick={() => imgRef.current?.click()}
+              className="btn-glass px-3 flex items-center"
+              title="发送图片"
+            >
+              <ImageIcon size={16} />
+            </button>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}

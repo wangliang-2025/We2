@@ -45,6 +45,11 @@ es.onmessage = (ev) => {
               return;
             }
 
+            if (event.type === "message" && event.payload?.id) {
+              hydrateFromServer().catch(() => {});
+              return;
+            }
+
             scheduleHydrate();
 
             // 收到给自己的通知 → 弹浏览器通知
