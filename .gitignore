@@ -11,3 +11,4 @@ dist/
 .idea/
 .vscode/
 next-env.d.ts
+prisma/prisma/
