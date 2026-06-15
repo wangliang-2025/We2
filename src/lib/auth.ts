@@ -19,6 +19,7 @@ export type SessionPayload = {
   userId: string;
   coupleId: string;
   role: "you" | "them";
+  tokenVersion?: number;
 };
 
 export async function createSession(payload: SessionPayload) {
@@ -42,7 +43,15 @@ export async function readSession(): Promise<SessionPayload | null> {
   if (!c) return null;
   try {
     const { payload } = await jwtVerify(c.value, getSecret());
-    return payload as unknown as SessionPayload;
+    const p = payload as unknown as SessionPayload;
+    if (p.tokenVersion !== undefined) {
+      const user = await prisma.user.findUnique({
+        where: { id: p.userId },
+        select: { tokenVersion: true },
+      });
+      if (!user || user.tokenVersion !== p.tokenVersion) return null;
+    }
+    return p;
   } catch {
     return null;
   }

@@ -50,6 +50,7 @@ model User {
   serverChanKey  String?  // Server酱 SendKey（推送到微信）
   enabledNotifs  String?  // JSON: {message:true, complaint:true, hammer:true, apology:true, diary:true, photo:true, anniversary:true}
   wechatBindUrl  String?  // 预留：企业微信 webhook 等
+  tokenVersion   Int      @default(0)  // JWT token 版本，用于全局登出
 
   couple     Couple      @relation(fields: [coupleId], references: [id], onDelete: Cascade)
   photos     Photo[]

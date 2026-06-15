@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       coupleId: user.coupleId,
       role: user.role as "you" | "them",
+      tokenVersion: user.tokenVersion,
     });
 
     return { user: { id: user.id, name: user.name, email: user.email } };
