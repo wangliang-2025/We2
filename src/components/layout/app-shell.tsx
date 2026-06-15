@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { SideNav, MobileNav } from "@/components/layout/nav";
+import { SideNav, MobileNav, MoreNavMobile } from "@/components/layout/nav";
 
 const PUBLIC_PATHS = ["/login", "/register", "/join"];
 
@@ -19,7 +19,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <>
       <SideNav />
       <main className="lg:pl-64 min-h-dvh">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">{children}</div>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">
+          <MoreNavMobile />
+          {children}
+        </div>
       </main>
       <MobileNav />
     </>

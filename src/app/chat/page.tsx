@@ -6,7 +6,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Message, type Bottle } from "@/lib/storage";
 import { formatDate, cn } from "@/lib/utils";
-import { MessagesSquare, Send, Anchor, Heart, Sparkles, X } from "lucide-react";
+import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 
@@ -27,6 +27,7 @@ export default function ChatPage() {
   const floatTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const floatIdRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
 
   useEffect(() => {
     const refresh = () => setMessages(store.messages.list());
@@ -94,7 +95,18 @@ export default function ChatPage() {
       />
 
       <GlassCard variant="strong" className="flex-1 flex flex-col overflow-hidden relative">
-        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[400px]">
+        <div ref={scrollRef} onScroll={() => {
+            const el = scrollRef.current;
+            if (el) setShowScrollBtn(el.scrollHeight - el.scrollTop - el.clientHeight > 200);
+          }} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[400px] relative">
+          {showScrollBtn && (
+            <button
+              onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
+              className="absolute bottom-4 right-4 z-10 w-9 h-9 rounded-full glass-strong glass-highlight grid place-items-center shadow-glow hover:scale-110 transition-transform"
+            >
+              <ChevronDown size={18} />
+            </button>
+          )}
           {messages.length === 0 && (
             <div className="h-full flex flex-col items-center justify-center text-center opacity-60 py-12">
               <Heart className="mb-3 animate-heart-beat text-rose-400" size={40} />

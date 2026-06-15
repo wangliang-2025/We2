@@ -7,7 +7,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Profile } from "@/lib/storage";
 import { api } from "@/lib/api-client";
-import { Settings as SettingsIcon, User, Calendar, MapPin, Palette, Languages, Sun, Moon, Monitor, Lock, Save, Check, KeyRound, LogOut, Copy, Bell, MessageSquare, Smartphone, Send } from "lucide-react";
+import { Settings as SettingsIcon, User, Calendar, MapPin, Palette, Languages, Sun, Moon, Monitor, Lock, Save, Check, KeyRound, LogOut, Copy, Bell, MessageSquare, Smartphone, Send, Download, Upload, Trash2, Shield, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -17,6 +17,8 @@ export default function SettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saved, setSaved] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [showPasswordChange, setShowPasswordChange] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
@@ -46,6 +48,27 @@ export default function SettingsPage() {
   };
 
   if (!profile) return null;
+
+  const exportData = () => {
+    const data = {
+      profile: store.profile.get(),
+      photos: store.photos.list(),
+      diaries: store.diaries.list(),
+      messages: store.messages.list(),
+      anniversaries: store.anniversaries.list(),
+      wishes: store.wishes.list(),
+      places: store.places.list(),
+      moods: store.moods.list(),
+      complaints: store.complaints.list(),
+      exportedAt: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `love-diary-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   const update = (patch: Partial<Profile>) => {
     setProfile((prev) => {
@@ -209,13 +232,38 @@ export default function SettingsPage() {
       )}
 
       <Section icon={<LogOut className="text-rose-500" />} title="账号">
-        <button
-          onClick={logout}
-          className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-rose-100/80 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 hover:bg-rose-200/80 transition-colors font-medium w-full"
-        >
-          <LogOut size={14} /> 退出登录
-        </button>
+        <div className="space-y-2">
+          <button
+            onClick={logout}
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-rose-100/80 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 hover:bg-rose-200/80 transition-colors font-medium w-full"
+          >
+            <LogOut size={14} /> 退出登录
+          </button>
+          <button
+            onClick={() => setShowPasswordChange(true)}
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full"
+          >
+            <Shield size={14} /> 修改密码
+          </button>
+          <button
+            onClick={exportData}
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full"
+          >
+            <Download size={14} /> 导出数据
+          </button>
+          <button
+            onClick={() => setShowDeleteAccount(true)}
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full text-rose-500"
+          >
+            <Trash2 size={14} /> 删除账号
+          </button>
+        </div>
       </Section>
+
+      <AnimatePresence>
+        {showPasswordChange && <PasswordChangeModal onClose={() => setShowPasswordChange(false)} />}
+        {showDeleteAccount && <DeleteAccountModal onClose={() => setShowDeleteAccount(false)} />}
+      </AnimatePresence>
     </div>
   );
 }
@@ -476,5 +524,76 @@ function NotificationSection() {
         </div>
       </div>
     </GlassCard>
+  );
+}
+
+function PasswordChangeModal({ onClose }: { onClose: () => void }) {
+  const [old, setOld] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  const submit = async () => {
+    if (!old || !newPwd) { setError("请输入旧密码和新密码"); return; }
+    if (newPwd.length < 6) { setError("新密码至少 6 位"); return; }
+    try {
+      await api.changePassword(old, newPwd);
+      setDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "修改失败");
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4" onClick={onClose}>
+      <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="glass-strong glass-highlight rounded-3xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-bold text-lg">修改密码</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40"><X size={20} /></button>
+        </div>
+        {done ? (
+          <div className="text-center py-4">
+            <Check className="mx-auto text-emerald-500 mb-2" size={32} />
+            <p className="font-medium">密码修改成功</p>
+            <button onClick={onClose} className="btn-macaron text-sm mt-4 px-6">关闭</button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <input type="password" value={old} onChange={(e) => setOld(e.target.value)} placeholder="旧密码" className="input-glass" />
+            <input type="password" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} placeholder="新密码（至少 6 位）" className="input-glass" />
+            {error && <p className="text-xs text-rose-500">{error}</p>}
+            <button onClick={submit} className="btn-macaron text-sm w-full">确认修改</button>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function DeleteAccountModal({ onClose }: { onClose: () => void }) {
+  const [confirm, setConfirm] = useState("");
+  const router = useRouter();
+
+  const submit = async () => {
+    try {
+      await api.deleteAccount(confirm);
+      router.replace("/login");
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "删除失败");
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4" onClick={onClose}>
+      <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="glass-strong glass-highlight rounded-3xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-bold text-lg text-rose-500">删除账号</h2>
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40"><X size={20} /></button>
+        </div>
+        <p className="text-sm opacity-70 mb-4">此操作不可撤销。如果是创建者，整个小屋和数据都会被删除。请输入 DELETE 确认：</p>
+        <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" className="input-glass mb-3" />
+        <button onClick={submit} disabled={confirm !== "DELETE"} className="btn-glass text-sm w-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 disabled:opacity-40">确认删除账号</button>
+      </motion.div>
+    </motion.div>
   );
 }

@@ -61,6 +61,7 @@ export async function DELETE(_: NextRequest, { params }: { params: { id: string 
     const me = await requireUser();
     const c = await prisma.complaint.findUnique({ where: { id: params.id } });
     if (!c || c.coupleId !== me.coupleId) throw new ApiError(404, "找不到");
+    if (c.authorId !== me.id) throw new ApiError(403, "只能删除自己的吐槽");
     await prisma.complaint.delete({ where: { id: params.id } });
     return { ok: true };
   });

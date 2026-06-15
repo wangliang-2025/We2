@@ -307,7 +307,7 @@ function Lightbox({
       >
         <div className="flex justify-end mb-2">
           <button
-            onClick={onClose}
+            onClick={() => { save(); }}
             className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <X size={20} />

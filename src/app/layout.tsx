@@ -8,6 +8,12 @@ import { AppShell } from "@/components/layout/app-shell";
 export const metadata: Metadata = {
   title: "我们的小屋 · Our Little Home",
   description: "一个属于我们两个人的秘密花园 · A secret garden just for two",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: "我们的小屋",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {

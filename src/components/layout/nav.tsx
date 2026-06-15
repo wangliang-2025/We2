@@ -124,8 +124,8 @@ export function MobileNav() {
   const { t } = useI18n();
 
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-3 pb-3 pt-1">
-      <div className="glass-strong glass-highlight rounded-3xl px-2 py-2 flex items-center justify-around">
+    <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-2 pb-2 pt-1" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
+      <div className="glass-strong glass-highlight rounded-3xl px-1 py-1.5 flex items-center justify-around">
         {mobileItems.map((it) => {
           const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
           const Icon = it.icon;
@@ -134,15 +134,15 @@ export function MobileNav() {
               key={it.key}
               href={it.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-2xl transition-all relative",
+                "flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-2xl transition-all relative",
                 active && "text-white"
               )}
             >
               {active && (
                 <span className="absolute inset-0 -z-10 bg-gradient-to-br from-rose-400 to-purple-400 rounded-2xl shadow-glow" />
               )}
-              <Icon size={20} strokeWidth={2.2} />
-              <span className="text-[10px] font-medium">{t(it.label)}</span>
+              <Icon size={18} strokeWidth={2.2} />
+              <span className="text-[9px] font-medium leading-tight">{t(it.label)}</span>
             </Link>
           );
         })}

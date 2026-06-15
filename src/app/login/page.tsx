@@ -15,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showReset, setShowReset] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,6 +48,7 @@ export default function LoginPage() {
         <p className="text-sm opacity-70">欢迎回家 · Welcome back</p>
       </div>
 
+      {showReset ? <ResetPasswordForm onBack={() => setShowReset(false)} /> : (
       <GlassCard variant="strong" className="p-6 sm:p-8">
         <form onSubmit={submit} className="space-y-4">
           <div className="relative">
@@ -111,8 +113,55 @@ export default function LoginPage() {
               用邀请码加入 →
             </Link>
           </div>
+          <div>
+            <button onClick={() => setShowReset(true)} className="text-sm opacity-50 hover:opacity-100 hover:text-rose-500 transition-all">
+              忘记密码？
+            </button>
+          </div>
         </div>
       </GlassCard>
+      )}
     </motion.div>
+  );
+}
+
+function ResetPasswordForm({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState("");
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    try {
+      const r = await api.resetPassword(email.trim(), secret.trim());
+      setResult(`新密码：${r.newPassword}\n请复制后登录，并在设置中修改密码`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "重置失败");
+    }
+  };
+
+  return (
+    <GlassCard variant="strong" className="p-6 sm:p-8">
+      <h2 className="font-bold text-lg mb-4 text-center">找回密码</h2>
+      <p className="text-xs opacity-70 mb-4 text-center">
+        输入注册邮箱和你们小屋的暗号（在设置中设置），验证后生成新密码
+      </p>
+      {result ? (
+        <div className="text-center space-y-3">
+          <div className="glass-light glass-highlight rounded-2xl p-4 font-mono text-sm whitespace-pre-wrap">{result}</div>
+          <button onClick={onBack} className="btn-macaron text-sm px-6">返回登录</button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="注册邮箱" className="input-glass" />
+          <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="小屋暗号" className="input-glass" />
+          {error && <p className="text-xs text-rose-500 text-center">{error}</p>}
+          <button type="submit" className="btn-macaron text-sm w-full">重置密码</button>
+          <button type="button" onClick={onBack} className="btn-glass text-sm w-full">返回</button>
+        </form>
+      )}
+    </GlassCard>
   );
 }

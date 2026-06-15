@@ -89,6 +89,24 @@ export const api = {
 
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST" }),
 
+  resetPassword: (email: string, secret: string) =>
+    request<{ ok: boolean; newPassword: string; message: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ email, secret }),
+    }),
+
+  changePassword: (oldPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ oldPassword, newPassword }),
+    }),
+
+  deleteAccount: (confirm: string) =>
+    request<{ ok: boolean }>("/api/auth/delete-account", {
+      method: "POST",
+      body: JSON.stringify({ confirm }),
+    }),
+
   // ===== Profile =====
   patchProfile: (patch: Record<string, unknown>) =>
     request<{ ok: true }>("/api/profile", { method: "PATCH", body: JSON.stringify(patch) }),
@@ -121,6 +139,7 @@ export const api = {
   addMessage: (data: Record<string, unknown>) =>
     request<unknown>("/api/messages", { method: "POST", body: JSON.stringify(data) }),
   clearMessages: () => request<unknown>("/api/messages", { method: "DELETE" }),
+  removeMessage: (id: string) => request<unknown>(`/api/messages/${id}`, { method: "DELETE" }),
 
   // ===== Bottles =====
   addBottle: (text: string) =>

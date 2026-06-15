@@ -6,12 +6,10 @@ import { WeatherWidget } from "@/components/home/weather-widget";
 import { QuickActions } from "@/components/home/quick-actions";
 import { RecentMemories } from "@/components/home/recent-memories";
 import { AvatarPair } from "@/components/home/avatar-pair";
-import { MoreNavMobile } from "@/components/layout/nav";
 
 export default function Home() {
   return (
     <div className="space-y-5 animate-fade-up">
-      <MoreNavMobile />
       <AvatarPair />
       <TimeCounter />
       <StatsGrid />

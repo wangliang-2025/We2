@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { store } from "@/lib/storage";
 import { Heart, Image as ImageIcon, BookHeart, MessagesSquare, Sparkles, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -16,6 +17,11 @@ export function QuickActions() {
     if (typeof window !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate?.([30, 50, 30]);
     }
+    store.messages.add({
+      text: "💕 想你了",
+      type: "interaction",
+      interactionType: "hug",
+    });
     setTimeout(() => setMissSent(false), 2000);
   };
 
