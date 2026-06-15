@@ -149,6 +149,7 @@ export default function AnniversaryPage() {
 
 function PresetButtons() {
   const { t } = useI18n();
+  const startDate = store.profile.get().startDate;
   const presets = [
     { name: t("anniversary.presetMet"), emoji: "🌟" },
     { name: t("anniversary.presetTogether"), emoji: "💝" },
@@ -165,7 +166,7 @@ function PresetButtons() {
           onClick={() => {
             store.anniversaries.add({
               name: p.name,
-              date: new Date().toISOString().slice(0, 10),
+              date: startDate || new Date().toISOString().slice(0, 10),
               repeat: true,
               emoji: p.emoji,
             });

@@ -42,6 +42,7 @@ export default function ComplaintPage() {
   const [tab, setTab] = useState<"all" | "open" | "resolved">("all");
   const [hammerEvent, setHammerEvent] = useState<{ id: string; rect: DOMRect } | null>(null);
   const hammerTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const lastHammerRef = useRef(0);
 
   useEffect(() => {
     const refresh = () => {
@@ -67,6 +68,9 @@ export default function ComplaintPage() {
   const resolved = items.filter((c) => c.apologized).length;
 
   const triggerHammer = (id: string, target: HTMLElement) => {
+    const now = Date.now();
+    if (now - lastHammerRef.current < 800) return;
+    lastHammerRef.current = now;
     setHammerEvent({ id, rect: target.getBoundingClientRect() });
     store.complaints.hammer(id);
     if (typeof window !== "undefined" && "vibrate" in navigator) {

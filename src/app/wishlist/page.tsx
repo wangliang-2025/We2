@@ -109,17 +109,18 @@ export default function WishlistPage() {
                     w.done && "opacity-60"
                   )}
                 >
-                  <button
+                  <motion.button
                     onClick={() => store.wishes.toggle(w.id)}
+                    whileTap={{ scale: 0.85 }}
                     className={cn(
-                      "flex-shrink-0 w-10 h-10 rounded-2xl grid place-items-center transition-all bg-gradient-to-br shadow-md",
+                      "flex-shrink-0 w-10 h-10 rounded-2xl grid place-items-center transition-all bg-gradient-to-br shadow-md relative",
                       w.done
                         ? "from-emerald-400 to-mint-400 text-white"
                         : `${cat.color} text-white opacity-50 hover:opacity-100`
                     )}
                   >
                     {w.done ? <Check size={18} strokeWidth={3} /> : <Icon size={16} />}
-                  </button>
+                  </motion.button>
                   <div className="flex-1 min-w-0">
                     <p className={cn("font-medium text-sm", w.done && "line-through")}>
                       {w.text}
