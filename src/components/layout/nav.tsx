@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useI18n, type Locale } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { store } from "@/lib/storage";
+import { useEffect, useState } from "react";
 import {
   Home,
   Image as ImageIcon,
@@ -122,6 +124,14 @@ const mobileItems = items.filter((i) =>
 export function MobileNav() {
   const pathname = usePathname();
   const { t } = useI18n();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    const update = () => { setUnread(pathname === "/chat" ? 0 : store.unreadCount()); };
+    update();
+    window.addEventListener("ld:storage", update);
+    return () => window.removeEventListener("ld:storage", update);
+  }, [pathname]);
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-2 pb-2 pt-1" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
@@ -141,7 +151,14 @@ export function MobileNav() {
               {active && (
                 <span className="absolute inset-0 -z-10 bg-gradient-to-br from-rose-400 to-purple-400 rounded-2xl shadow-glow" />
               )}
-              <Icon size={18} strokeWidth={2.2} />
+              <div className="relative">
+                <Icon size={18} strokeWidth={2.2} />
+                {it.key === "chat" && unread > 0 && (
+                  <span className="absolute -top-1.5 -right-3 min-w-[16px] h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center px-1 shadow-glow">
+                    {unread > 9 ? "9+" : unread}
+                  </span>
+                )}
+              </div>
               <span className="text-[9px] font-medium leading-tight">{t(it.label)}</span>
             </Link>
           );

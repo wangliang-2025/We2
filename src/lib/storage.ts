@@ -25,6 +25,7 @@ export type Profile = {
   theirStatusUpdatedAt?: string;
   inviteCode?: string;
   isReady?: boolean;
+  partnerOnline?: boolean;
 };
 
 export type Photo = {
@@ -131,6 +132,8 @@ type Cache = {
   places: Place[];
   moods: MoodEntry[];
   complaints: Complaint[];
+  partnerOnline: boolean;
+  lastMessageId: string | null;
 };
 
 const cache: Cache = {
@@ -151,6 +154,8 @@ const cache: Cache = {
   places: [],
   moods: [],
   complaints: [],
+  partnerOnline: false,
+  lastMessageId: null,
 };
 
 function readTheme(): "light" | "dark" | "auto" {
@@ -168,6 +173,19 @@ cache.theme = typeof window !== "undefined" ? readTheme() : "auto";
 function emit() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("ld:storage", { detail: { key: "*" } }));
+    try {
+      localStorage.setItem("ld_cache", JSON.stringify({
+        photos: cache.photos,
+        diaries: cache.diaries,
+        messages: cache.messages,
+        anniversaries: cache.anniversaries,
+        wishes: cache.wishes,
+        places: cache.places,
+        moods: cache.moods,
+        complaints: cache.complaints,
+        ts: Date.now(),
+      }));
+    } catch {}
   }
 }
 
@@ -211,9 +229,29 @@ export async function hydrateFromServer() {
 
     lastFullSync = Date.now();
     emit();
+  } catch {
+    tryRestoreFromLocal();
   } finally {
     syncing = false;
   }
+}
+
+function tryRestoreFromLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem("ld_cache");
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.photos) cache.photos = data.photos;
+    if (data.diaries) cache.diaries = data.diaries;
+    if (data.messages) cache.messages = data.messages;
+    if (data.anniversaries) cache.anniversaries = data.anniversaries;
+    if (data.wishes) cache.wishes = data.wishes;
+    if (data.places) cache.places = data.places;
+    if (data.moods) cache.moods = data.moods;
+    if (data.complaints) cache.complaints = data.complaints;
+    emit();
+  } catch {}
 }
 
 // ====== Profile（兼容老接口）======
@@ -239,13 +277,19 @@ function buildProfile(): Profile {
     theirStatusUpdatedAt: partner?.statusUpdatedAt || undefined,
     inviteCode: cache.inviteCode || undefined,
     isReady: !!cache.me,
+    partnerOnline: cache.partnerOnline,
   };
 }
 
 // ====== Store（与原 API 相同）======
 
 function withSync<T>(fn: () => Promise<T>): T | undefined {
-  fn().catch((e) => console.error(e));
+  fn().catch((e) => {
+    console.error("sync error:", e);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ld:error", { detail: { message: e?.message || "同步失败，请检查网络" } }));
+    }
+  });
   return undefined;
 }
 
@@ -542,6 +586,27 @@ export const store = {
   isLoggedIn: () => !!cache.me,
   myId: () => cache.me?.id || null,
   myRole: () => cache.me?.role || null,
+
+  setPartnerOnline: (online: boolean) => {
+    cache.partnerOnline = online;
+    emit();
+  },
+
+  unreadCount: () => {
+    if (!cache.me || !cache.partner) return 0;
+    const lastId = cache.lastMessageId;
+    if (!lastId) return cache.messages.filter((m) => m.authorId !== cache.me!.id).length;
+    const lastIdx = cache.messages.findIndex((m) => m.id === lastId);
+    if (lastIdx < 0) return 0;
+    return cache.messages.slice(lastIdx + 1).filter((m) => m.authorId !== cache.me!.id).length;
+  },
+
+  markRead: () => {
+    if (cache.messages.length > 0) {
+      cache.lastMessageId = cache.messages[cache.messages.length - 1].id;
+      emit();
+    }
+  },
 };
 
 export function useStorageEvent(handler: (key: string) => void) {

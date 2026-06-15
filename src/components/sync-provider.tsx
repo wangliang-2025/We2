@@ -35,12 +35,16 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         es.addEventListener("hello", () => {
           // 连接成功
         });
-        es.onmessage = (ev) => {
+es.onmessage = (ev) => {
           try {
             const event = JSON.parse(ev.data);
             if (event.type === "ping") return;
 
-            // 有事件到达 → 刷新本地缓存
+            if (event.type === "status" && event.payload?.online !== undefined) {
+              store.setPartnerOnline(event.payload.online);
+              return;
+            }
+
             scheduleHydrate();
 
             // 收到给自己的通知 → 弹浏览器通知

@@ -62,6 +62,13 @@ export function AvatarPair() {
             onClick={() => {}}
           />
         </div>
+
+        {profile.partnerOnline !== undefined && (
+          <div className="flex items-center justify-center gap-2 mt-3 py-1.5 px-4 rounded-full glass-light glass-highlight text-xs">
+            <span className={cn("w-2 h-2 rounded-full", profile.partnerOnline ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-zinc-300 dark:bg-zinc-600")} />
+            <span className="opacity-70">{profile.partnerOnline ? "TA 在线" : "TA 离线"}</span>
+          </div>
+        )}
       </GlassCard>
 
       <AnimatePresence>

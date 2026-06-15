@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/i18n";
 import { ThemeProvider, BackgroundOrbs } from "@/components/theme-provider";
 import { SyncProvider } from "@/components/sync-provider";
+import { ToastProvider } from "@/components/toast-provider";
 import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
@@ -36,10 +37,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ThemeProvider>
           <I18nProvider>
+            <ToastProvider>
             <BackgroundOrbs />
             <SyncProvider>
               <AppShell>{children}</AppShell>
             </SyncProvider>
+            </ToastProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

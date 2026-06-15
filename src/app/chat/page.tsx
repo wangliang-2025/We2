@@ -32,6 +32,7 @@ export default function ChatPage() {
   useEffect(() => {
     const refresh = () => setMessages(store.messages.list());
     refresh();
+    store.markRead();
     window.addEventListener("ld:storage", refresh);
     return () => {
       window.removeEventListener("ld:storage", refresh);

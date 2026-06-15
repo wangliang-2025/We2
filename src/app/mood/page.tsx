@@ -163,11 +163,29 @@ export default function MoodPage() {
           onChange={(v) => setMood("yourMood", v)}
         />
         <div className="h-3" />
-        <MoodPicker
-          label={t("mood.theirMood")}
-          value={selectedEntry?.theirMood}
-          onChange={(v) => setMood("theirMood", v)}
-        />
+        <div>
+          <div className="text-xs opacity-70 mb-2">{t("mood.theirMood")}</div>
+          <div className="grid grid-cols-5 gap-2">
+            {moodEmojis.map((e, i) => {
+              const v = (i + 1) as 1 | 2 | 3 | 4 | 5;
+              const selected = selectedEntry?.theirMood === v;
+              return (
+                <div
+                  key={i}
+                  className={cn(
+                    "aspect-square rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all relative overflow-hidden",
+                    selected
+                      ? `bg-gradient-to-br ${moodGradients[i]} text-white shadow-glow scale-105`
+                      : "bg-white/30 dark:bg-white/10 opacity-60"
+                  )}
+                >
+                  <span className="text-2xl">{e}</span>
+                  <span className="text-[9px] font-medium">{t(`mood.moods.${v}`)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         <textarea
           value={selectedEntry?.note || ""}
