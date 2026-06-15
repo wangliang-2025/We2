@@ -18,7 +18,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const me = await requireUser();
-    const { url, thumbnail, caption, location } = await req.json();
+    const { url, thumbnail, caption, location, album } = await req.json();
     if (!url) throw new ApiError(400, "缺少 url");
     const photo = await prisma.photo.create({
       data: {
@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
         thumbnail: thumbnail || null,
         caption: caption || null,
         location: location || null,
+        album: album || null,
       },
     });
     publish(me.coupleId, {

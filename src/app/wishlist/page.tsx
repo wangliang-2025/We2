@@ -5,9 +5,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Wish } from "@/lib/storage";
-import { ListChecks, Plus, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target } from "lucide-react";
+import { ListChecks, Plus, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api-client";
+import { useRef } from "react";
 
 const categories = [
   { id: "travel", icon: Plane, color: "from-sky-300 to-cyan-400" },
@@ -125,6 +127,12 @@ export default function WishlistPage() {
                     <p className={cn("font-medium text-sm", w.done && "line-through")}>
                       {w.text}
                     </p>
+                    {w.description && (
+                      <p className="text-[11px] opacity-60 mt-0.5 line-clamp-2">{w.description}</p>
+                    )}
+                    {w.photo && (
+                      <img src={w.photo} alt="" className="w-12 h-12 rounded-xl object-cover mt-1.5" />
+                    )}
                     {w.doneAt && (
                       <p className="text-[10px] opacity-60 mt-0.5">
                         {t("wishlist.done")} · {w.doneAt.slice(0, 10)}
@@ -182,11 +190,24 @@ function FilterChip({
 function NewWishModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const [text, setText] = useState("");
+  const [description, setDescription] = useState("");
   const [category, setCategory] = useState<CatId>("travel");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const imgRef = useRef<HTMLInputElement>(null);
+
+  const uploadWishPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const result = await api.uploadImage(file);
+      setPhotoUrl(result.url);
+    } catch {}
+    if (imgRef.current) imgRef.current.value = "";
+  };
 
   const save = () => {
     if (!text.trim()) return;
-    store.wishes.add({ text, category });
+    store.wishes.add({ text: text.trim(), description: description.trim() || undefined, category, photo: photoUrl || undefined });
     onClose();
   };
 
@@ -239,6 +260,21 @@ function NewWishModal({ onClose }: { onClose: () => void }) {
                 </button>
               );
             })}
+          </div>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="详细描述（可选）"
+            className="input-glass min-h-[60px] resize-none text-sm"
+          />
+          <div className="flex items-center gap-2">
+            <input ref={imgRef} type="file" accept="image/*" hidden onChange={uploadWishPhoto} />
+            <button onClick={() => imgRef.current?.click()} className="btn-glass text-xs flex items-center gap-1">
+              <ImageIcon size={12} /> {photoUrl ? "已选图片" : "添加照片"}
+            </button>
+            {photoUrl && (
+              <button onClick={() => setPhotoUrl("")} className="text-xs text-rose-500">清除</button>
+            )}
           </div>
           <div className="flex gap-2 justify-end pt-2">
             <button onClick={onClose} className="btn-glass text-sm">

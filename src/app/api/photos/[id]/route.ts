@@ -17,6 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       data: {
         caption: body.caption ?? photo.caption,
         location: body.location ?? photo.location,
+        album: body.album !== undefined ? body.album : undefined,
       },
     });
   });

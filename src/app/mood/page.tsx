@@ -8,6 +8,7 @@ import { store, type MoodEntry } from "@/lib/storage";
 import { Smile, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 import { motion } from "framer-motion";
+import { MoodTrends } from "@/components/mood-trends";
 
 const moodEmojis = ["😢", "🙁", "😐", "🙂", "😍"];
 const moodGradients = [
@@ -194,6 +195,8 @@ export default function MoodPage() {
           className="input-glass min-h-[80px] resize-none mt-4"
         />
       </GlassCard>
+
+      <MoodTrends />
     </div>
   );
 }

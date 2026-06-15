@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n";
 import { store, type Photo } from "@/lib/storage";
 import { api } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { Image as ImageIcon, Upload, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2 } from "lucide-react";
+import { Image as ImageIcon, Upload, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 type View = "grid" | "waterfall" | "polaroid" | "timeline";
@@ -19,6 +19,8 @@ export default function AlbumPage() {
   const [preview, setPreview] = useState<Photo | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
+  const [albumFilter, setAlbumFilter] = useState<string>("all");
+  const [newAlbumName, setNewAlbumName] = useState("");
 
   useEffect(() => {
     const refresh = () => setPhotos(store.photos.list());
@@ -26,6 +28,15 @@ export default function AlbumPage() {
     window.addEventListener("ld:storage", refresh);
     return () => window.removeEventListener("ld:storage", refresh);
   }, []);
+
+  const albums = Array.from(new Set(photos.map((p) => p.album || "默认相册").filter(Boolean)));
+  const filteredPhotos = albumFilter === "all" ? photos : photos.filter((p) => (p.album || "默认相册") === albumFilter);
+
+  const createAlbum = () => {
+    if (!newAlbumName.trim()) return;
+    setAlbumFilter(newAlbumName.trim());
+    setNewAlbumName("");
+  };
 
   const handleFiles = async (files: FileList | null) => {
     if (!files) return;
@@ -94,16 +105,50 @@ export default function AlbumPage() {
 
       <ViewSwitcher value={view} onChange={setView} />
 
-      {photos.length === 0 ? (
+      {albums.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto no-scrollbar items-center">
+          <button
+            onClick={() => setAlbumFilter("all")}
+            className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
+              albumFilter === "all" ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
+          >
+            <FolderOpen size={12} className="inline mr-1" />全部
+          </button>
+          {albums.map((a) => (
+            <button
+              key={a}
+              onClick={() => setAlbumFilter(a)}
+              className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
+                albumFilter === a ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
+            >
+              {a}
+            </button>
+          ))}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <input
+              value={newAlbumName}
+              onChange={(e) => setNewAlbumName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && createAlbum()}
+              placeholder="新相册"
+              className="bg-white/30 dark:bg-white/10 rounded-xl px-2 py-1.5 text-xs w-20"
+            />
+            <button onClick={createAlbum} className="p-1.5 rounded-xl glass-light glass-highlight hover:bg-white/60">
+              <Plus size={12} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {filteredPhotos.length === 0 ? (
         <EmptyDrop onFiles={handleFiles} />
       ) : view === "grid" ? (
-        <GridView photos={photos} onPreview={setPreview} />
+        <GridView photos={filteredPhotos} onPreview={setPreview} />
       ) : view === "waterfall" ? (
-        <WaterfallView photos={photos} onPreview={setPreview} />
+        <WaterfallView photos={filteredPhotos} onPreview={setPreview} />
       ) : view === "polaroid" ? (
-        <PolaroidView photos={photos} onPreview={setPreview} />
+        <PolaroidView photos={filteredPhotos} onPreview={setPreview} />
       ) : (
-        <TimelineView photos={photos} onPreview={setPreview} />
+        <TimelineView photos={filteredPhotos} onPreview={setPreview} />
       )}
 
       <AnimatePresence>
@@ -281,10 +326,11 @@ function Lightbox({
   const { t } = useI18n();
   const [caption, setCaption] = useState(photo.caption || "");
   const [location, setLocation] = useState(photo.location || "");
+  const [album, setAlbum] = useState(photo.album || "");
 
   const save = () => {
-    if (caption.trim() || location.trim()) {
-      store.photos.update(photo.id, { caption: caption.trim(), location: location.trim() });
+    if (caption.trim() || location.trim() || album.trim()) {
+      store.photos.update(photo.id, { caption: caption.trim(), location: location.trim(), album: album.trim() || undefined });
     }
     onClose();
   };
@@ -322,18 +368,30 @@ function Lightbox({
             placeholder={t("album.addCaption")}
             className="input-glass min-h-[80px] resize-none"
           />
-          <div className="relative">
-            <MapPin
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
-            />
-            <input
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder={t("album.location")}
-              className="input-glass pl-9"
-            />
-          </div>
+<div className="relative">
+                <MapPin
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
+                />
+                <input
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={t("album.location")}
+                  className="input-glass pl-9"
+                />
+              </div>
+              <div className="relative">
+                <FolderOpen
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
+                />
+                <input
+                  value={album}
+                  onChange={(e) => setAlbum(e.target.value)}
+                  placeholder="相册名称（如：第一次旅行）"
+                  className="input-glass pl-9"
+                />
+              </div>
           <div className="text-xs opacity-60">{formatDate(photo.createdAt, true)}</div>
           <div className="flex gap-2 justify-between">
             <button

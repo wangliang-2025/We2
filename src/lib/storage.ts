@@ -34,6 +34,7 @@ export type Photo = {
   thumbnail?: string;
   caption?: string;
   location?: string;
+  album?: string;
   createdAt: string;
   tags?: string[];
 };
@@ -78,6 +79,7 @@ export type Anniversary = {
 export type Wish = {
   id: string;
   text: string;
+  description?: string;
   category: "travel" | "food" | "experience" | "life" | "longterm";
   done: boolean;
   doneAt?: string;

@@ -70,6 +70,7 @@ model Photo {
   thumbnail String?
   caption   String?
   location  String?
+  album     String?  // 相册分组名称
   tags      String?  // JSON array string
   createdAt DateTime @default(now())
 
@@ -145,14 +146,15 @@ model Anniversary {
 
 // 心愿
 model Wish {
-  id        String   @id @default(cuid())
-  coupleId  String
-  text      String
-  category  String   // "travel" | "food" | "experience" | "life" | "longterm"
-  done      Boolean  @default(false)
-  doneAt    DateTime?
-  photo     String?
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  coupleId    String
+  text        String
+  description String?  // 详细描述
+  category    String   // "travel" | "food" | "experience" | "life" | "longterm"
+  done        Boolean  @default(false)
+  doneAt      DateTime?
+  photo       String?
+  createdAt   DateTime @default(now())
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
 

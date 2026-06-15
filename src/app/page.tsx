@@ -6,10 +6,13 @@ import { WeatherWidget } from "@/components/home/weather-widget";
 import { QuickActions } from "@/components/home/quick-actions";
 import { RecentMemories } from "@/components/home/recent-memories";
 import { AvatarPair } from "@/components/home/avatar-pair";
+import { YearReview } from "@/components/home/year-review";
+import { OnboardingWizard } from "@/components/home/onboarding-wizard";
 
 export default function Home() {
   return (
     <div className="space-y-5 animate-fade-up">
+      <OnboardingWizard />
       <AvatarPair />
       <TimeCounter />
       <StatsGrid />
@@ -19,6 +22,7 @@ export default function Home() {
       </div>
       <LoveQuote />
       <QuickActions />
+      <YearReview />
       <RecentMemories />
     </div>
   );
