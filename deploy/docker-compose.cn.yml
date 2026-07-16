@@ -1,0 +1,58 @@
+# ============================================================
+# 国内服务器部署优化版 docker-compose
+# 适配：阿里云/腾讯云/华为云/香港服务器
+# ============================================================
+# 使用前：
+# 1. 复制 .env.example 为 .env 并填写 JWT_SECRET 等
+# 2. 复制此文件为 docker-compose.yml
+# 3. docker compose up -d --build
+# ============================================================
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: love-web
+    restart: unless-stopped
+    expose:
+      - "3000"
+    volumes:
+      - love-data:/data
+    environment:
+      - JWT_SECRET=${JWT_SECRET}
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - AI_API_KEY=${AI_API_KEY:-}
+      - AI_BASE_URL=${AI_BASE_URL:-}
+      - AI_MODEL=${AI_MODEL:-}
+    networks:
+      - love-net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: love-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+      - ACME_EMAIL=${ACME_EMAIL:-admin@example.com}
+    depends_on:
+      - web
+    networks:
+      - love-net
+
+networks:
+  love-net:
+    driver: bridge
+
+volumes:
+  love-data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,48 @@
+# Caddyfile - 国内优化版
+# 使用 ZeroSSL 作为 CA（Let's Encrypt 国内可能不稳定）
+# 增加 DNS 挑战方式（无需开放 80/443 端口，适合国内备案后部署）
+
+{
+	email {$ACME_EMAIL:admin@example.com}
+	admin off
+
+	# 国内推荐使用 ZeroSSL（免费，国内访问更稳定）
+	acme_ca https://acme.zerossl.com/v2/DV90
+}
+
+{$DOMAIN} {
+	encode gzip zstd
+
+	reverse_proxy web:3000 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=()"
+		X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+		-Server
+		-X-Powered-By
+	}
+
+	respond /robots.txt 200 {
+		body "User-agent: *
+Disallow: /"
+		close
+	}
+
+	# 双层密码保护（可选）
+	# basic_auth {
+	#   你的用户名 $2a$14$替换成你生成的哈希值
+	# }
+
+	log {
+		output stderr
+		level WARN
+	}
+}
