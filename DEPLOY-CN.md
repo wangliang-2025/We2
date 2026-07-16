@@ -235,3 +235,51 @@ cd /opt/love-diary
 git pull
 docker compose up -d --build
 ```
+
+---
+
+## 香港服务器常见问题
+
+**Q: 香港服务器需要备案吗？**
+A: 不需要。香港服务器不受中国大陆 ICP 备案限制，80/443 端口直接可用。
+
+**Q: 香港服务器访问速度如何？**
+A: 中国大陆到香港延迟约 30-60ms。阿里云香港 BGP 线路对电信/联通/移动优化较好，实际体验流畅。
+
+**Q: 香港服务器 GitHub 访问慢？**
+A: 可以改用国内镜像拉取：
+```bash
+git clone https://gitee.com/mirrors/We2.git  # 如果没有镜像
+# 或者使用代理
+git clone https://ghproxy.com/https://github.com/wangliang-2025/We2.git
+```
+
+**Q: Docker 镜像拉取慢？**
+A: 香港服务器可以直接访问 Docker Hub，通常不需要镜像加速。如果仍然慢，可手动拉取：
+```bash
+docker pull node:22-alpine
+docker pull caddy:2-alpine
+```
+
+**Q: Caddy 证书申请失败？**
+A: 香港服务器 Let's Encrypt/ZeroSSL 都可正常访问。常见失败原因：
+1. 域名 DNS 未正确解析到服务器 IP（用 `dig your-domain.com` 检查）
+2. 防火墙未开放 80 端口（Caddy 需要 80 端口做 HTTP-01 验证）
+3. 域名使用了 Cloudflare CDN（橙色云朵），需关闭代理或改用 DNS 挑战
+
+**Q: 数据存储在哪里？**
+A: Docker volume `love-data` 存储在 `/var/lib/docker/volumes/` 下。备份建议：
+```bash
+# 备份到 /opt/backup
+docker run --rm -v love-data:/data -v /opt/backup:/backup alpine tar czf /backup/love-$(date +%Y%m%d).tar.gz -C /data .
+```
+
+**Q: 如何迁移到新服务器？**
+```bash
+# 旧服务器
+docker run --rm -v love-data:/data -v $(pwd):/backup alpine tar czf /backup/love-backup.tar.gz -C /data .
+
+# 新服务器（部署后恢复）
+tar xzf love-backup.tar.gz -C /var/lib/docker/volumes/love-data/_data/
+docker compose restart
+```
