@@ -20,6 +20,14 @@ model Couple {
   secret     String?
   createdAt  DateTime @default(now())
 
+  archivedAt DateTime?
+  closed Boolean @default(false)
+  separationBy String?
+  inviteExpiresAt DateTime?
+  anniversarySent String?
+  archives ArchiveMember[]
+  trash Trash[]
+  versions SyncVersion[]
   users         User[]
   photos        Photo[]
   diaries       Diary[]
@@ -30,6 +38,16 @@ model Couple {
   places        Place[]
   moods         Mood[]
   complaints    Complaint[]
+  dailyQuestions  DailyQuestion[]
+  customQuestions CustomQuestion[]
+  calendarEvents  CalendarEvent[]
+  moodReactions   MoodReaction[]
+  favorites       Favorite[]
+  photoLikes      PhotoLike[]
+  entryComments   EntryComment[]
+  preferenceItems PreferenceItem[]
+  homeLayouts     HomeLayout[]
+  reviewAlbums    ReviewAlbum[]
 }
 
 // 用户 - 每个 Couple 最多 2 个 User
@@ -39,6 +57,15 @@ model User {
   role            String   // "you" or "them" - 第一个注册的是 you，加入的是 them
   email           String   @unique
   passwordHash    String
+  recoveryHash    String?
+  aiMode          String @default("daily")
+  readAt          DateTime?
+  readId          String?
+  drafts          DiaryDraft[]
+  deliveries      Delivery[]
+  archives        ArchiveMember[]
+  quotes          DailyQuote[]
+  backupJobs      BackupJob[]
   name            String
   avatar          String   @default("🐰")
   status          String   @default("sunny")
@@ -47,10 +74,18 @@ model User {
   createdAt       DateTime @default(now())
 
   // ===== 通知配置 =====
-  serverChanKey  String?  // Server酱 SendKey（推送到微信）
+  serverChanKey  String?  // 兼容旧版 SendKey，新保存时加密
+  barkConfig     String?
+  ntfyConfig     String?
+  aiConfig       String?
+  aiBackupConfig String?
+  aiPrefs        String?
+  notifPrefs     String?
+  pushPreview    Boolean  @default(false)
   enabledNotifs  String?  // JSON: {message:true, complaint:true, hammer:true, apology:true, diary:true, photo:true, anniversary:true}
   wechatBindUrl  String?  // 预留：企业微信 webhook 等
   tokenVersion   Int      @default(0)  // JWT token 版本，用于全局登出
+  aiUsages       AiUsage[]
 
   couple     Couple      @relation(fields: [coupleId], references: [id], onDelete: Cascade)
   photos     Photo[]
@@ -58,6 +93,15 @@ model User {
   messages   Message[]
   bottles    Bottle[]
   complaints Complaint[]
+  dailyAnswers DailyAnswer[]
+  questionBookmarks QuestionBookmark[]
+  eventReminders EventReminderPref[]
+  favorites Favorite[]
+  photoLikes PhotoLike[]
+  entryComments EntryComment[]
+  preferenceItems PreferenceItem[]
+  homeLayouts HomeLayout[]
+  reviewAlbums ReviewAlbum[]
 
   @@index([coupleId])
 }
@@ -79,6 +123,8 @@ model Photo {
   author User   @relation(fields: [authorId], references: [id])
 
   @@index([coupleId, createdAt])
+  @@index([coupleId, createdAt, id])
+  @@index([coupleId, album, createdAt, id])
 }
 
 // 日记
@@ -92,12 +138,15 @@ model Diary {
   weather   String?
   privacy   String   // "public" | "private" | "capsule"
   unlockAt  String?
+  version   Int      @default(1)
   createdAt DateTime @default(now())
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
   author User   @relation(fields: [authorId], references: [id])
 
   @@index([coupleId, createdAt])
+  @@index([coupleId, createdAt, id])
+  @@index([coupleId, authorId, createdAt])
 }
 
 // 聊天消息
@@ -108,12 +157,17 @@ model Message {
   text            String
   type            String   @default("text") // "text" | "interaction"
   interactionType String?  // "poke" | "hug" | "kiss" | "pat"
+  clientMessageId String?
+  replyToId       String?
   createdAt       DateTime @default(now())
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
   author User   @relation(fields: [authorId], references: [id])
 
+  @@unique([coupleId, authorId, clientMessageId])
   @@index([coupleId, createdAt])
+  @@index([coupleId, createdAt, id])
+  @@index([coupleId, replyToId])
 }
 
 // 漂流瓶
@@ -138,6 +192,7 @@ model Anniversary {
   name     String
   date     String
   repeat   Boolean @default(true)
+  remindedOn String?
   emoji    String?
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
@@ -154,12 +209,14 @@ model Wish {
   category    String   // "travel" | "food" | "experience" | "life" | "longterm"
   done        Boolean  @default(false)
   doneAt      DateTime?
+  dueDate     String?  // YYYY-MM-DD (可选截止日期)
   photo       String?
   createdAt   DateTime @default(now())
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
 
   @@index([coupleId])
+  @@index([coupleId, done, createdAt])
 }
 
 // 地点
@@ -170,11 +227,14 @@ model Place {
   type      String  // "visited" | "wishlist"
   notes     String?
   visitDate String?
+  latitude  Float?
+  longitude Float?
   emoji     String?
 
   couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
 
   @@index([coupleId])
+  @@index([coupleId, type])
 }
 
 // 心情日历
@@ -208,4 +268,330 @@ model Complaint {
   author User   @relation(fields: [authorId], references: [id])
 
   @@index([coupleId, createdAt])
+}
+
+model Trash {
+  id String @id @default(cuid())
+  coupleId String
+  kind String
+  originalId String
+  ownerId String?
+  deletedBy String
+  data String
+  deletedAt DateTime @default(now())
+  expiresAt DateTime
+  couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  @@unique([kind, originalId])
+  @@index([coupleId, expiresAt])
+}
+
+model ArchiveMember {
+  userId String
+  coupleId String
+  role String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  @@id([userId, coupleId])
+}
+
+model DiaryDraft {
+  userId String
+  coupleId String
+  key String
+  content String
+  version Int @default(1)
+  deleted Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, coupleId, key])
+}
+
+model DailyQuote {
+  userId String
+  date String
+  locale String
+  content String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, date, locale])
+}
+
+model Delivery {
+  id String @id @default(cuid())
+  userId String
+  coupleId String
+  channel String
+  type String
+  state String
+  eventId String?
+  targetUrl String?
+  errorCode String?
+  deferredUntil DateTime?
+  attempts Int @default(0)
+  retryAt DateTime?
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, channel, eventId])
+  @@index([state, retryAt])
+  @@index([userId, createdAt])
+}
+
+model AiUsage {
+  id               String   @id @default(cuid())
+  userId           String
+  coupleId         String
+  date             String
+  month            String
+  feature          String
+  outcome          String   // "reserved" | "success" | "cached" | "failed" | "unknown_usage"
+  provider         String   // "primary" | "backup" | "server"
+  model            String?
+  promptTokens     Int?
+  completionTokens Int?
+  totalTokens      Int?
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date, outcome])
+  @@index([userId, month])
+}
+
+model DailyQuestion {
+  id         String        @id @default(cuid())
+  coupleId   String
+  date       String        // YYYY-MM-DD (HOME_TIMEZONE)
+  promptKey  String
+  category   String        // "memory" | "daily" | "future" | "fun" | "deep" | "custom"
+  questionZh String
+  questionEn String
+  skipped    Boolean       @default(false)
+  revealedAt DateTime?
+  revealedOn String?
+  createdAt  DateTime      @default(now())
+  couple     Couple        @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  answers    DailyAnswer[]
+
+  @@unique([coupleId, date])
+  @@index([coupleId, revealedOn])
+}
+
+model DailyAnswer {
+  id         String        @id @default(cuid())
+  questionId String
+  coupleId   String
+  userId     String
+  content    String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  question   DailyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, userId])
+  @@index([coupleId, userId])
+}
+
+model CustomQuestion {
+  id         String   @id @default(cuid())
+  coupleId   String
+  authorId   String
+  questionZh String
+  questionEn String
+  usedOn     String?
+  createdAt  DateTime @default(now())
+  couple     Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@index([coupleId, usedOn])
+}
+
+model QuestionBookmark {
+  userId     String
+  questionId String
+  coupleId   String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questionId])
+  @@index([userId, coupleId])
+}
+
+model SyncVersion {
+  coupleId String
+  module String
+  version Int
+  couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  @@id([coupleId, module])
+}
+
+model BackupJob {
+  id         String   @id @default(cuid())
+  userId     String
+  coupleId   String
+  kind       String   // "export" | "import"
+  batchId    String
+  stage      String   // "packing" | "ready" | "uploading" | "preview" | "committing" | "done" | "cancelled" | "failed" | "expired"
+  partSize   Int      @default(104857600)
+  totalParts Int      @default(0)
+  meta       String   // JSON: 仅存清单摘要、卷验证状态、createdFiles 账本、预览等非敏感元数据
+  result     String?  // JSON: RestoreReport 或导出结果摘要
+  error      String?  // 脱敏错误分类或提示
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, coupleId, updatedAt])
+  @@index([coupleId, kind, stage])
+  @@index([expiresAt])
+}
+
+// V1.4.1: 共同日程与见面计划
+model CalendarEvent {
+  id        String              @id @default(cuid())
+  coupleId  String
+  authorId  String
+  kind      String              // "meetup" | "date" | "birthday" | "other"
+  title     String
+  allDay    Boolean             @default(true)
+  eventDate String              // YYYY-MM-DD (HOME_TIMEZONE)
+  startAt   DateTime?           // 定时事件的 UTC 时刻
+  timezone  String?             // 创建定时事件时的 IANA 时区
+  location  String?
+  notes     String?
+  status    String              @default("active") // "active" | "cancelled"
+  wishId    String?
+  placeId   String?
+  version   Int                 @default(1)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  couple    Couple              @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  reminders EventReminderPref[]
+
+  @@index([coupleId, eventDate])
+  @@index([coupleId, kind, status, eventDate])
+}
+
+// V1.4.1: 按人、按事件的提醒提前量
+model EventReminderPref {
+  userId    String
+  eventId   String
+  coupleId  String
+  offsets   String        // JSON 整数数组，如 "[0,1,7]"
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventId])
+  @@index([coupleId, eventId])
+}
+
+// V1.4.1: 心情回应（使用稳定 userId，避免角色交换造成归属错误）
+model MoodReaction {
+  id           String   @id @default(cuid())
+  coupleId     String
+  date         String   // YYYY-MM-DD
+  targetUserId String
+  senderId     String
+  kind         String   // "hug" | "pat"
+  clientOpId   String
+  messageId    String?
+  createdAt    DateTime @default(now())
+  couple       Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@unique([coupleId, senderId, clientOpId])
+  @@index([coupleId, date])
+  @@index([coupleId, targetUserId, date])
+}
+
+// V1.4.2: 个人私密收藏（仅本人可见）
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  coupleId   String
+  targetType String   // "message" | "question"
+  targetId   String
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple     Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, coupleId, targetType, targetId])
+  @@index([userId, coupleId, createdAt])
+}
+
+// V1.4.2: 照片点赞（不设对 Photo 的级联外键，以支持回收站期间隐藏、恢复重算、彻底清空清理）
+model PhotoLike {
+  photoId   String
+  userId    String
+  coupleId  String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, userId])
+  @@index([coupleId, photoId])
+}
+
+// V1.4.2: 照片与公开/已解锁日记的单层评论
+model EntryComment {
+  id         String   @id @default(cuid())
+  coupleId   String
+  targetType String   // "photo" | "diary"
+  targetId   String
+  authorId   String
+  parentId   String?
+  content    String
+  deleted    Boolean  @default(false)
+  clientOpId String?
+  createdAt  DateTime @default(now())
+  couple     Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([coupleId, authorId, clientOpId])
+  @@index([coupleId, targetType, targetId, createdAt, id])
+  @@index([coupleId, parentId])
+}
+
+// V1.4.2: 情侣偏好档案（默认仅自己可见）
+model PreferenceItem {
+  id        String   @id @default(cuid())
+  userId    String
+  coupleId  String
+  category  String   // "like" | "dislike" | "food" | "flower" | "color" | "size" | "gift" | "date" | "important_date" | "custom"
+  label     String
+  value     String
+  note      String?
+  shared    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@index([userId, coupleId, category])
+  @@index([coupleId, shared])
+}
+
+// V1.5.0: 按账号与小屋隔离的个性化首页布局
+model HomeLayout {
+  userId    String
+  coupleId  String
+  order     String   // JSON 卡片 ID 数组
+  hidden    String   // JSON 隐藏卡片 ID 数组
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple    Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, coupleId])
+}
+
+// V1.5.0: 回忆相册来源选择（仅保存来源 photoId，查看前复核权限）
+model ReviewAlbum {
+  userId       String
+  coupleId     String
+  periodKey    String   // YYYY or YYYY-MM
+  coverPhotoId String?
+  photoIds     String   // JSON 照片 ID 数组
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  couple       Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, coupleId, periodKey])
 }

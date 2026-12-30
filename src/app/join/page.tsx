@@ -1,15 +1,17 @@
 "use client";
 
+import { useI18n } from "@/i18n";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass-card";
 import { api } from "@/lib/api-client";
-import { hydrateFromServer } from "@/lib/storage";
 import { Heart, KeyRound, Mail, Lock, User } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function JoinPage() {
+  const en = useI18n().locale === "en";
   const router = useRouter();
   const [inviteCode, setInviteCode] = useState("");
   const [email, setEmail] = useState("");
@@ -29,7 +31,6 @@ export default function JoinPage() {
         password,
         name: name.trim(),
       });
-      try { await hydrateFromServer(); } catch {}
       router.replace("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "加入失败");
@@ -48,9 +49,9 @@ export default function JoinPage() {
       <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 mb-3">
           <Heart className="text-rose-400 animate-heart-beat" size={28} />
-          <h1 className="text-3xl font-bold text-gradient-warm">加入 TA 的小屋</h1>
+          <h1 className="text-3xl font-bold text-gradient-warm">{en ? "Join your partner" : "加入 TA 的小屋"}</h1>
         </div>
-        <p className="text-sm opacity-70">用 TA 给你的邀请码进入你们的小屋</p>
+        <p className="text-sm opacity-70">{en ? "Enter the code from your partner." : "用 TA 给你的邀请码进入你们的小屋"}</p>
       </div>
 
       <GlassCard variant="strong" className="p-6 sm:p-8">
@@ -62,7 +63,7 @@ export default function JoinPage() {
               maxLength={6}
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-              placeholder="邀请码（6 位）"
+              placeholder={en ? "6-character invite code" : "邀请码（6 位）"}
               className="input-glass pl-9 font-mono tracking-widest text-center font-bold uppercase"
             />
           </div>
@@ -72,7 +73,7 @@ export default function JoinPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="你的昵称"
+              placeholder={en ? "Your nickname" : "你的昵称"}
               className="input-glass pl-9"
             />
           </div>
@@ -83,7 +84,7 @@ export default function JoinPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="邮箱"
+              placeholder={en ? "Email" : "邮箱"}
               className="input-glass pl-9"
             />
           </div>
@@ -95,7 +96,7 @@ export default function JoinPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="密码（至少 6 位）"
+              placeholder={en ? "Password (6+ characters)" : "密码（至少 6 位）"}
               className="input-glass pl-9"
             />
           </div>
@@ -118,14 +119,14 @@ export default function JoinPage() {
             disabled={loading}
             className="btn-macaron w-full flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {loading ? "进入中..." : "💕 进入我们的小屋"}
+            {en ? (loading ? "Joining…" : "💕 Join our home") : (loading ? "进入中..." : "💕 进入我们的小屋")}
           </button>
         </form>
 
         <div className="mt-6 pt-6 border-t border-white/30 dark:border-white/10 text-center text-sm">
-          已经在小屋里？
+          {en ? "Already a member?" : "已经在小屋里？"}
           <Link href="/login" className="ml-1 text-rose-500 font-bold hover:underline">
-            去登录 →
+            {en ? "Sign in →" : "去登录 →"}
           </Link>
         </div>
       </GlassCard>

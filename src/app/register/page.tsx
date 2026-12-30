@@ -1,20 +1,23 @@
 "use client";
 
+import { useI18n } from "@/i18n";
+
+import { formatDate } from "@/lib/utils";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass-card";
 import { api } from "@/lib/api-client";
-import { hydrateFromServer } from "@/lib/storage";
 import { Heart, Sparkles, Mail, Lock, User, Calendar, MapPin, Copy, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function RegisterPage() {
+  const en = useI18n().locale === "en";
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(formatDate(new Date()));
   const [cityA, setCityA] = useState("");
   const [cityB, setCityB] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,14 +50,7 @@ export default function RegisterPage() {
     }
   };
 
-  const enter = async () => {
-    try {
-      await hydrateFromServer();
-      router.replace("/");
-    } catch {
-      router.replace("/");
-    }
-  };
+  const enter = () => router.replace("/");
 
   const copy = async () => {
     if (!inviteCode) return;
@@ -73,13 +69,13 @@ export default function RegisterPage() {
       >
         <GlassCard variant="strong" className="p-8 text-center">
           <div className="text-6xl mb-4 animate-heart-beat">💝</div>
-          <h2 className="text-2xl font-bold text-gradient-warm mb-2">小屋创建成功！</h2>
+          <h2 className="text-2xl font-bold text-gradient-warm mb-2">{en ? "Your home is ready!" : "小屋创建成功！"}</h2>
           <p className="text-sm opacity-70 mb-6">
-            把下面的邀请码发给 TA，让 TA 输入这个码加入你们的小屋
+            {en ? "Share this invitation code with your partner." : "把下面的邀请码发给 TA，让 TA 输入这个码加入你们的小屋"}
           </p>
 
           <div className="glass-light glass-highlight rounded-2xl p-6 mb-4">
-            <div className="text-xs opacity-60 mb-2">邀请码</div>
+            <div className="text-xs opacity-60 mb-2">{en ? "Invitation code" : "邀请码"}</div>
             <div className="text-4xl font-bold tracking-[0.3em] text-gradient-warm font-mono">
               {inviteCode}
             </div>
@@ -91,20 +87,20 @@ export default function RegisterPage() {
           >
             {copied ? (
               <>
-                <Check size={14} className="text-emerald-500" /> 已复制
+                <Check size={14} className="text-emerald-500" /> {en ? "Copied" : "已复制"}
               </>
             ) : (
               <>
-                <Copy size={14} /> 复制邀请码
+                <Copy size={14} /> {en ? "Copy code" : "复制邀请码"}
               </>
             )}
           </button>
 
           <button onClick={enter} className="btn-macaron text-sm w-full flex items-center justify-center gap-2">
-            <Heart size={14} /> 进入我们的小屋
+            <Heart size={14} /> {en ? "Enter our home" : "进入我们的小屋"}
           </button>
 
-          <p className="text-xs opacity-50 mt-4">邀请码可以在【设置】页随时查看</p>
+          <p className="text-xs opacity-50 mt-4">{en ? "You can view or renew this code in Settings." : "邀请码可以在【设置】页随时查看"}</p>
         </GlassCard>
       </motion.div>
     );
@@ -120,9 +116,9 @@ export default function RegisterPage() {
       <div className="text-center mb-6">
         <div className="inline-flex items-center gap-2 mb-3">
           <Sparkles className="text-purple-400" size={24} />
-          <h1 className="text-3xl font-bold text-gradient-warm">创建小屋</h1>
+          <h1 className="text-3xl font-bold text-gradient-warm">{en ? "Create a home" : "创建小屋"}</h1>
         </div>
-        <p className="text-sm opacity-70">第一步：建立你们的私密空间</p>
+        <p className="text-sm opacity-70">{en ? "Create your private space for two" : "第一步：建立你们的私密空间"}</p>
       </div>
 
       <GlassCard variant="strong" className="p-6 sm:p-8">
@@ -133,7 +129,7 @@ export default function RegisterPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="你的昵称（如：小狮子）"
+              placeholder={en ? "Your nickname" : "你的昵称（如：小狮子）"}
               className="input-glass pl-9"
             />
           </div>
@@ -144,7 +140,7 @@ export default function RegisterPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="邮箱"
+              placeholder={en ? "Email" : "邮箱"}
               className="input-glass pl-9"
             />
           </div>
@@ -156,7 +152,7 @@ export default function RegisterPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="密码（至少 6 位）"
+              placeholder={en ? "Password (6+ characters)" : "密码（至少 6 位）"}
               className="input-glass pl-9"
             />
           </div>
@@ -175,7 +171,7 @@ export default function RegisterPage() {
               <input
                 value={cityA}
                 onChange={(e) => setCityA(e.target.value)}
-                placeholder="你的城市"
+                placeholder={en ? "Your city" : "你的城市"}
                 className="input-glass pl-9"
               />
             </div>
@@ -184,7 +180,7 @@ export default function RegisterPage() {
               <input
                 value={cityB}
                 onChange={(e) => setCityB(e.target.value)}
-                placeholder="TA 的城市"
+                placeholder={en ? "Partner’s city" : "TA 的城市"}
                 className="input-glass pl-9"
               />
             </div>
@@ -208,14 +204,14 @@ export default function RegisterPage() {
             disabled={loading}
             className="btn-macaron w-full flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {loading ? "创建中..." : "🏡 创建小屋"}
+            {en ? (loading ? "Creating…" : "🏡 Create a home") : (loading ? "创建中..." : "🏡 创建小屋")}
           </button>
         </form>
 
         <div className="mt-6 pt-6 border-t border-white/30 dark:border-white/10 text-center text-sm">
-          已经有小屋？
+          {en ? "Already have an account?" : "已经有小屋？"}
           <Link href="/login" className="ml-1 text-rose-500 font-bold hover:underline">
-            去登录 →
+            {en ? "Sign in →" : "去登录 →"}
           </Link>
         </div>
       </GlassCard>

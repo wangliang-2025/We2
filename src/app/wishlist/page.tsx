@@ -1,13 +1,17 @@
 "use client";
 
+import { useSearchParams, useRouter } from "next/navigation";
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useToast } from "@/components/toast-provider";
 import { store, type Wish } from "@/lib/storage";
-import { ListChecks, Plus, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { ListChecks, Plus, Pencil, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
+import { motion } from "framer-motion";
+import { cn, formatDate } from "@/lib/utils";
 import { api } from "@/lib/api-client";
 import { useRef } from "react";
 
@@ -22,9 +26,11 @@ const categories = [
 type CatId = (typeof categories)[number]["id"];
 
 export default function WishlistPage() {
+  const entry = useSearchParams().get("entry");
+  const router = useRouter();
   const { t } = useI18n();
   const [wishes, setWishes] = useState<Wish[]>([]);
-  const [showNew, setShowNew] = useState(false);
+  const [draft, setDraft] = useState<Wish | null | undefined>();
   const [filter, setFilter] = useState<"all" | CatId>("all");
 
   useEffect(() => {
@@ -34,7 +40,7 @@ export default function WishlistPage() {
     return () => window.removeEventListener("ld:storage", refresh);
   }, []);
 
-  const filtered = filter === "all" ? wishes : wishes.filter((w) => w.category === filter);
+  const filtered = entry ? wishes.filter(w => w.id === entry) : filter === "all" ? wishes : wishes.filter((w) => w.category === filter);
   const completed = wishes.filter((w) => w.done).length;
   const progress = wishes.length === 0 ? 0 : Math.round((completed / wishes.length) * 100);
 
@@ -45,7 +51,7 @@ export default function WishlistPage() {
         subtitle={t("wishlist.subtitle")}
         icon={<ListChecks className="text-amber-500" size={24} />}
         actions={
-          <button onClick={() => setShowNew(true)} className="btn-macaron text-sm flex items-center gap-1.5">
+          <button onClick={() => { if (entry) router.replace("/wishlist"); setDraft(null); }} className="btn-macaron text-sm flex items-center gap-1.5">
             <Plus size={16} /> {t("wishlist.add")}
           </button>
         }
@@ -69,16 +75,16 @@ export default function WishlistPage() {
       </GlassCard>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
-        <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
-          全部 / All
+        <FilterChip active={!entry && filter === "all"} onClick={() => { if (entry) router.replace("/wishlist"); setFilter("all"); }}>
+          {entry ? "← " : ""}{t("common.all")}
         </FilterChip>
         {categories.map((c) => {
           const Icon = c.icon;
           return (
             <FilterChip
               key={c.id}
-              active={filter === c.id}
-              onClick={() => setFilter(c.id)}
+              active={!entry && filter === c.id}
+              onClick={() => { if (entry) router.replace("/wishlist"); setFilter(c.id); }}
               gradient={c.color}
             >
               <Icon size={12} />
@@ -103,7 +109,7 @@ export default function WishlistPage() {
                 key={w.id}
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.03 }}
+                transition={{ delay: Math.min(i, 8) * 0.03 }}
               >
                 <GlassCard
                   className={cn(
@@ -112,7 +118,8 @@ export default function WishlistPage() {
                   )}
                 >
                   <motion.button
-                    onClick={() => store.wishes.toggle(w.id)}
+                    aria-label={t(w.done ? "common.undoComplete" : "common.complete")} aria-pressed={w.done}
+                    onClick={() => store.wishes.update(w.id, { done: !w.done })}
                     whileTap={{ scale: 0.85 }}
                     className={cn(
                       "flex-shrink-0 w-10 h-10 rounded-2xl grid place-items-center transition-all bg-gradient-to-br shadow-md relative",
@@ -124,24 +131,33 @@ export default function WishlistPage() {
                     {w.done ? <Check size={18} strokeWidth={3} /> : <Icon size={16} />}
                   </motion.button>
                   <div className="flex-1 min-w-0">
-                    <p className={cn("font-medium text-sm", w.done && "line-through")}>
+                    <p className={cn("font-medium text-sm break-words", w.done && "line-through")}>
                       {w.text}
                     </p>
                     {w.description && (
                       <p className="text-[11px] opacity-60 mt-0.5 line-clamp-2">{w.description}</p>
                     )}
                     {w.photo && (
+                      // eslint-disable-next-line @next/next/no-img-element -- 私有图片需要浏览器会话
                       <img src={w.photo} alt="" className="w-12 h-12 rounded-xl object-cover mt-1.5" />
+                    )}
+                    {w.dueDate && (
+                      <p className="text-[10px] text-rose-500/80 dark:text-rose-300/80 mt-0.5 tabular-nums">
+                        {t("wishlist.done") === "Done" ? "Due" : "目标日期"} · {w.dueDate}
+                      </p>
                     )}
                     {w.doneAt && (
                       <p className="text-[10px] opacity-60 mt-0.5">
-                        {t("wishlist.done")} · {w.doneAt.slice(0, 10)}
+                        {t("wishlist.done")} · {formatDate(w.doneAt)}
                       </p>
                     )}
                   </div>
-                  <button
-                    onClick={() => store.wishes.remove(w.id)}
-                    className="opacity-0 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"
+                  <button aria-label={t("common.edit")} className="opacity-50 hover:opacity-100 p-1" onClick={() => setDraft(w)}>
+                    <Pencil size={14} />
+                  </button>
+                  <button aria-label={t("common.delete")}
+                    onClick={() => { if (confirm(t("common.deleteConfirm"))) void store.wishes.remove(w.id).then(ok => { if (ok && entry) router.replace("/wishlist"); }); }}
+                    className="opacity-50 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -152,9 +168,11 @@ export default function WishlistPage() {
         </div>
       )}
 
-      <AnimatePresence>
-        {showNew && <NewWishModal onClose={() => setShowNew(false)} />}
-      </AnimatePresence>
+      <ModalPresence>
+        {draft !== undefined && <NewWishModal initial={draft} categoryFilter={filter} onSaved={category => {
+          if (filter !== "all") setFilter(category);
+        }} onClose={() => setDraft(undefined)} />}
+      </ModalPresence>
     </div>
   );
 }
@@ -187,37 +205,48 @@ function FilterChip({
   );
 }
 
-function NewWishModal({ onClose }: { onClose: () => void }) {
-  const { t } = useI18n();
-  const [text, setText] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<CatId>("travel");
-  const [photoUrl, setPhotoUrl] = useState("");
+function NewWishModal({ initial, categoryFilter, onSaved, onClose }: {
+  initial: Wish | null;
+  categoryFilter: CatId | "all";
+  onSaved: (category: CatId) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const { toast } = useToast();
+  const [text, setText] = useState(initial?.text ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [category, setCategory] = useState<CatId>(initial?.category ?? (categoryFilter === "all" ? "travel" : categoryFilter));
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
+  const [uploading, setUploading] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState(initial?.photo ?? "");
   const imgRef = useRef<HTMLInputElement>(null);
 
   const uploadWishPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploading(true);
     try {
       const result = await api.uploadImage(file);
       setPhotoUrl(result.url);
-    } catch {}
+    } catch { toast("error", locale === "en" ? "Image upload failed, please retry." : "图片上传失败，请重试"); }
+    finally { setUploading(false); }
     if (imgRef.current) imgRef.current.value = "";
   };
 
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving || uploading) return;
     if (!text.trim()) return;
-    store.wishes.add({ text: text.trim(), description: description.trim() || undefined, category, photo: photoUrl || undefined });
-    onClose();
+    setSaving(true);
+    const data = { text: text.trim(), description: description.trim(), category, photo: photoUrl, dueDate: dueDate || null };
+    const ok = await (initial ? store.wishes.update(initial.id, data) : store.wishes.add(data));
+    setSaving(false);
+    if (ok) { onSaved(category); onClose(); }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%" }}
@@ -228,8 +257,8 @@ function NewWishModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-bold text-lg">{t("wishlist.add")}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <h2 className="font-bold text-lg">{initial ? t("common.edit") : t("wishlist.add")}</h2>
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
             <X size={20} />
           </button>
         </div>
@@ -239,7 +268,7 @@ function NewWishModal({ onClose }: { onClose: () => void }) {
             onChange={(e) => setText(e.target.value)}
             placeholder={t("wishlist.new")}
             className="input-glass"
-            autoFocus
+            data-initial-focus=""
           />
           <div className="grid grid-cols-5 gap-2">
             {categories.map((c) => {
@@ -264,28 +293,37 @@ function NewWishModal({ onClose }: { onClose: () => void }) {
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="详细描述（可选）"
+            placeholder={locale === "en" ? "Description (optional)" : "详细描述（可选）"}
             className="input-glass min-h-[60px] resize-none text-sm"
           />
+          <label className="block space-y-1">
+            <span className="text-[11px] opacity-70">{locale === "en" ? "Target date (optional)" : "目标截止日（可选，显示在共同日历）"}</span>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="input-glass text-sm"
+            />
+          </label>
           <div className="flex items-center gap-2">
-            <input ref={imgRef} type="file" accept="image/*" hidden onChange={uploadWishPhoto} />
+            <input ref={imgRef} type="file" accept="image/*" disabled={uploading} hidden onChange={uploadWishPhoto} />
             <button onClick={() => imgRef.current?.click()} className="btn-glass text-xs flex items-center gap-1">
-              <ImageIcon size={12} /> {photoUrl ? "已选图片" : "添加照片"}
+              <ImageIcon size={12} /> {locale === "en" ? (photoUrl ? "Photo selected" : "Add photo") : (photoUrl ? "已选图片" : "添加照片")}
             </button>
             {photoUrl && (
-              <button onClick={() => setPhotoUrl("")} className="text-xs text-rose-500">清除</button>
+              <button onClick={() => setPhotoUrl("")} className="text-xs text-rose-500">{locale === "en" ? "Clear" : "清除"}</button>
             )}
           </div>
           <div className="flex gap-2 justify-end pt-2">
-            <button onClick={onClose} className="btn-glass text-sm">
+            <button disabled={saving} onClick={onClose} className="btn-glass text-sm">
               {t("common.cancel")}
             </button>
-            <button onClick={save} className="btn-macaron text-sm">
+            <button onClick={save} disabled={saving || uploading || !text.trim()} className="btn-macaron text-sm">
               {t("common.save")}
             </button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }

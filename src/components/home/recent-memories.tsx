@@ -24,7 +24,7 @@ export function RecentMemories() {
       }));
       const diaries: Memory[] = store.diaries
         .list()
-        .filter((d) => d.privacy !== "private")
+        .filter((d) => d.privacy !== "private" && !d.locked)
         .map((d) => ({ kind: "diary", data: d, createdAt: d.createdAt }));
       const combined = [...photos, ...diaries]
         .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
@@ -40,7 +40,10 @@ export function RecentMemories() {
     <GlassCard variant="strong" className="p-5">
       <div className="flex items-center gap-2 text-sm font-medium opacity-80 mb-3">
         <Clock size={16} className="text-rose-400" />
-        {t("home.recent")}
+        <span>{t("home.recent")}</span>
+        <Link href="/timeline" className="ml-auto text-xs opacity-70 hover:opacity-100">
+          {t("common.all")} →
+        </Link>
       </div>
       {items.length === 0 ? (
         <div className="py-8 text-center text-sm opacity-60">
@@ -51,7 +54,7 @@ export function RecentMemories() {
           {items.map((m, i) => (
             <Link
               key={m.kind + "-" + m.data.id}
-              href={m.kind === "photo" ? "/album" : "/diary"}
+              href={(m.kind === "photo" ? "/album" : "/diary") + "?entry=" + encodeURIComponent(m.data.id)}
               className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight hover:scale-105 transition-transform relative group"
             >
               {m.kind === "photo" ? (

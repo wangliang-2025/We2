@@ -1,14 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { AutosaveField } from "@/components/ui/autosave-field";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { request } from "@/lib/api-client";
+import { createClientMessageId } from "@/lib/offline-store";
 import { store, type MoodEntry } from "@/lib/storage";
-import { Smile, ChevronLeft, ChevronRight } from "lucide-react";
+import { Smile, ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { MoodTrends } from "@/components/mood-trends";
+
+type MoodReactionItem = {
+  id: string;
+  date: string;
+  targetUserId: string;
+  senderId: string;
+  kind: "hug" | "pat";
+  clientOpId: string;
+  messageId: string | null;
+  createdAt: string;
+};
 
 const moodEmojis = ["😢", "🙁", "😐", "🙂", "😍"];
 const moodGradients = [
@@ -31,19 +46,90 @@ function getMonthMatrix(year: number, month: number) {
 }
 
 export default function MoodPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
   const [moods, setMoods] = useState<MoodEntry[]>([]);
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
   const [selected, setSelected] = useState<string>(formatDate(today));
+  const [hasPartner, setHasPartner] = useState(false);
+  const [myId, setMyId] = useState("");
+  const [reactions, setReactions] = useState<MoodReactionItem[]>([]);
+  const [reactBusy, setReactBusy] = useState(false);
+  const [reactFeedback, setReactFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const pendingOpRef = useRef<{ date: string; kind: "hug" | "pat"; opId: string } | null>(null);
+
+  const loadReactions = useCallback(async (dateStr: string) => {
+    try {
+      const list = await request<MoodReactionItem[]>(`/api/moods/react?date=${encodeURIComponent(dateStr)}`);
+      setReactions(list);
+    } catch {
+      setReactions([]);
+    }
+  }, []);
 
   useEffect(() => {
-    const refresh = () => setMoods(store.moods.list());
+    const params = new URLSearchParams(window.location.search);
+    const d = params.get("date");
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      const dt = new Date(d + "T00:00:00");
+      if (Number.isFinite(dt.getTime())) {
+        setSelected(d);
+        setYear(dt.getFullYear());
+        setMonth(dt.getMonth());
+      }
+    }
+    const refresh = () => {
+      setMoods(store.moods.list());
+      setHasPartner(store.hasPartner());
+      setMyId(store.myId() || "");
+    };
     refresh();
     window.addEventListener("ld:storage", refresh);
     return () => window.removeEventListener("ld:storage", refresh);
   }, []);
+
+  useEffect(() => {
+    void loadReactions(selected);
+    setReactFeedback(null);
+  }, [selected, loadReactions]);
+
+  const sendReaction = async (kind: "hug" | "pat") => {
+    if (reactBusy) return;
+    setReactBusy(true);
+    setReactFeedback(null);
+    // 同一次未确认操作复用同一个 clientOpId，防止断网重试产生重复气泡或通知。
+    const reusable =
+      pendingOpRef.current && pendingOpRef.current.date === selected && pendingOpRef.current.kind === kind
+        ? pendingOpRef.current.opId
+        : createClientMessageId().slice(0, 40);
+    pendingOpRef.current = { date: selected, kind, opId: reusable };
+    try {
+      const saved = await request<MoodReactionItem & { deduplicated?: boolean }>("/api/moods/react", {
+        method: "POST",
+        body: JSON.stringify({ date: selected, kind, clientOpId: reusable }),
+      });
+      pendingOpRef.current = null;
+      await loadReactions(selected);
+      window.dispatchEvent(new Event("ld:storage"));
+      setReactFeedback({
+        ok: true,
+        text: saved.deduplicated
+          ? en ? "Already sent." : "已经送出过啦。"
+          : kind === "hug"
+            ? en ? "Sent a warm hug 🤗" : "已送出一个抱抱，同步到悄悄话啦 🤗"
+            : en ? "Sent a gentle pat 🫳" : "已送出摸摸头，同步到悄悄话啦 🫳",
+      });
+    } catch (err) {
+      setReactFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : en ? "Failed to send, tap again to retry." : "发送失败，再点一次可安全重试",
+      });
+    } finally {
+      setReactBusy(false);
+    }
+  };
 
   const monthCells = useMemo(() => getMonthMatrix(year, month), [year, month]);
   const moodMap = useMemo(() => {
@@ -54,27 +140,20 @@ export default function MoodPage() {
 
   const selectedEntry = moodMap[selected];
 
-  const setMood = (who: "yourMood" | "theirMood", val: 1 | 2 | 3 | 4 | 5) => {
+  const setMood = (val: 1 | 2 | 3 | 4 | 5) => {
     const date = selected;
-    store.moods.set(date, { [who]: val });
+    store.moods.set(date, { yourMood: val });
   };
 
-  const setNote = (note: string) => {
-    const date = selected;
-    store.moods.set(date, { note });
+  const chooseDate = (date: Date) => {
+    setSelected(formatDate(date));
+    setMonth(date.getMonth());
+    setYear(date.getFullYear());
   };
-
-  const goPrev = () => {
-    if (month === 0) {
-      setMonth(11);
-      setYear(year - 1);
-    } else setMonth(month - 1);
-  };
-  const goNext = () => {
-    if (month === 11) {
-      setMonth(0);
-      setYear(year + 1);
-    } else setMonth(month + 1);
+  const changeMonth = (direction: number) => {
+    const day = Number(selected.slice(-2));
+    const last = new Date(year, month + direction + 1, 0).getDate();
+    chooseDate(new Date(year, month + direction, Math.min(day, last)));
   };
 
   const weekDays = ["日", "一", "二", "三", "四", "五", "六"];
@@ -90,13 +169,14 @@ export default function MoodPage() {
 
       <GlassCard variant="strong" className="p-5">
         <div className="flex items-center justify-between mb-4">
-          <button onClick={goPrev} className="p-2 rounded-full hover:bg-white/40">
+          <button aria-label={t("mood.previous")} onClick={() => changeMonth(-1)} className="p-2 rounded-full hover:bg-white/40">
             <ChevronLeft size={18} />
           </button>
-          <div className="font-bold text-lg">
+          <button className="font-bold text-lg" onClick={() => chooseDate(new Date())} title={t("mood.today")}>
             {year} · {String(month + 1).padStart(2, "0")}
-          </div>
-          <button onClick={goNext} className="p-2 rounded-full hover:bg-white/40">
+            {selected !== formatDate(today) && <span className="btn-glass text-xs ml-2">{t("mood.today")}</span>}
+          </button>
+          <button aria-label={t("mood.next")} onClick={() => changeMonth(1)} className="p-2 rounded-full hover:bg-white/40">
             <ChevronRight size={18} />
           </button>
         </div>
@@ -104,8 +184,7 @@ export default function MoodPage() {
         <div className="grid grid-cols-7 gap-1 mb-1">
           {weekDays.map((d, i) => (
             <div key={d} className="text-center text-[10px] opacity-60 py-1 font-medium">
-              <span className="hidden sm:inline">{d}</span>
-              <span className="sm:hidden">{weekDaysEn[i]}</span>
+              {locale === "zh" ? d : weekDaysEn[i]}
             </div>
           ))}
         </div>
@@ -121,7 +200,7 @@ export default function MoodPage() {
             const theirGrad = entry?.theirMood ? moodGradients[entry.theirMood - 1] : null;
             return (
               <button
-                key={dateStr}
+                key={dateStr} aria-label={dateStr} aria-pressed={isSelected}
                 onClick={() => setSelected(dateStr)}
                 className={cn(
                   "aspect-square rounded-xl text-xs font-medium relative overflow-hidden transition-all",
@@ -161,7 +240,7 @@ export default function MoodPage() {
         <MoodPicker
           label={t("mood.yourMood")}
           value={selectedEntry?.yourMood}
-          onChange={(v) => setMood("yourMood", v)}
+          onChange={setMood}
         />
         <div className="h-3" />
         <div>
@@ -186,11 +265,54 @@ export default function MoodPage() {
               );
             })}
           </div>
+          {hasPartner && selectedEntry?.theirMood != null && (
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={reactBusy}
+                  onClick={() => void sendReaction("hug")}
+                  className="btn-glass text-xs px-3 py-1.5 inline-flex items-center gap-1 disabled:opacity-50"
+                >
+                  <span>🤗</span> {en ? "Hug" : "抱抱你"}
+                </button>
+                <button
+                  type="button"
+                  disabled={reactBusy}
+                  onClick={() => void sendReaction("pat")}
+                  className="btn-glass text-xs px-3 py-1.5 inline-flex items-center gap-1 disabled:opacity-50"
+                >
+                  <span>🫳</span> {en ? "Pat head" : "摸摸头"}
+                </button>
+                <Link
+                  href={`/chat?prefill=${encodeURIComponent(en ? "Saw your mood today, want to talk?" : "看到你今天的心情啦，想不想和我聊聊？")}`}
+                  className="btn-glass text-xs px-3 py-1.5 inline-flex items-center gap-1"
+                >
+                  <MessageCircle size={12} /> {en ? "Talk with you" : "陪你聊聊"}
+                </Link>
+              </div>
+              {reactFeedback && (
+                <p role="status" className={cn("text-xs", reactFeedback.ok ? "text-emerald-600 dark:text-emerald-300" : "text-rose-500")}>
+                  {reactFeedback.text}
+                </p>
+              )}
+            </div>
+          )}
+          {reactions.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {reactions.map(r => (
+                <span key={r.id} className="text-[11px] px-2.5 py-1 rounded-full glass-light opacity-85">
+                  {r.senderId === myId ? (en ? "You sent" : "我送出") : en ? "Partner sent" : "TA 送来"}{" "}
+                  {r.kind === "hug" ? (en ? "a hug 🤗" : "抱抱 🤗") : en ? "a pat 🫳" : "摸摸头 🫳"}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
-        <textarea
+        <AutosaveField key={selected} type="textarea" maxLength={2000}
           value={selectedEntry?.note || ""}
-          onChange={(e) => setNote(e.target.value)}
+          onSave={note => store.moods.set(selected, { note })}
           placeholder={t("mood.note")}
           className="input-glass min-h-[80px] resize-none mt-4"
         />

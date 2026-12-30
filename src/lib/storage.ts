@@ -3,7 +3,7 @@
 // 云端存储抽象层
 // 设计：保持原有 sync API（store.xxx.list() 同步返回），底层走 API 调用 + 内存缓存
 // 组件无需修改即可享受云端同步
-import { api, type Me, type ApiUser } from "./api-client";
+import { api, RequestError, setViewer, type Me, type ApiUser } from "./api-client";
 
 // ====== 类型定义（与原 localStorage 版兼容）======
 
@@ -45,9 +45,11 @@ export type Diary = {
   content: string;
   mood: 1 | 2 | 3 | 4 | 5;
   weather?: string;
+  locked?: boolean;
   privacy: "public" | "private" | "capsule";
   unlockAt?: string;
   authorId: string;
+  version?: number;
   createdAt: string;
 };
 
@@ -56,6 +58,9 @@ export type Message = {
   text: string;
   type: "text" | "interaction";
   interactionType?: "poke" | "hug" | "kiss" | "pat";
+  clientMessageId?: string | null;
+  replyToId?: string | null;
+  replyTo?: { id: string; available: boolean; authorId?: string; preview?: string; isImage?: boolean } | null;
   authorId: string;
   createdAt: string;
 };
@@ -83,6 +88,7 @@ export type Wish = {
   category: "travel" | "food" | "experience" | "life" | "longterm";
   done: boolean;
   doneAt?: string;
+  dueDate?: string | null;
   photo?: string;
 };
 
@@ -92,6 +98,8 @@ export type Place = {
   type: "visited" | "wishlist";
   notes?: string;
   visitDate?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   emoji?: string;
 };
 
@@ -136,9 +144,11 @@ type Cache = {
   complaints: Complaint[];
   partnerOnline: boolean;
   lastMessageId: string | null;
+  partnerReadAt: string | null;
+  partnerReadId: string | null;
 };
 
-const cache: Cache = {
+const initial: Cache = {
   me: null,
   partner: null,
   coupleId: null,
@@ -158,102 +168,216 @@ const cache: Cache = {
   complaints: [],
   partnerOnline: false,
   lastMessageId: null,
+  partnerReadAt: null,
+  partnerReadId: null,
 };
 
+let cache = { ...initial };
 function readTheme(): "light" | "dark" | "auto" {
   if (typeof window === "undefined") return "auto";
-  const v = localStorage.getItem("ld_theme");
-  return v === "light" || v === "dark" ? v : "auto";
+  try {
+    const v = localStorage.getItem("ld_theme");
+    return v === "light" || v === "dark" ? v : "auto";
+  } catch { return "auto"; }
 }
 
 function writeTheme(t: "light" | "dark" | "auto") {
-  if (typeof window !== "undefined") localStorage.setItem("ld_theme", t);
+  try { localStorage.setItem("ld_theme", t); } catch {}
 }
 
 cache.theme = typeof window !== "undefined" ? readTheme() : "auto";
 
 function emit() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("ld:storage", { detail: { key: "*" } }));
-    try {
-      localStorage.setItem("ld_cache", JSON.stringify({
-        photos: cache.photos,
-        diaries: cache.diaries,
-        messages: cache.messages,
-        anniversaries: cache.anniversaries,
-        wishes: cache.wishes,
-        places: cache.places,
-        moods: cache.moods,
-        complaints: cache.complaints,
-        ts: Date.now(),
-      }));
-    } catch {}
-  }
+  window.dispatchEvent(new CustomEvent("ld:storage", { detail: { key: "*" } }));
 }
 
-// ====== Hydration / Sync ======
-
-let syncing = false;
 let lastFullSync = 0;
+let generation = 0;
+let revision = 0;
+let writes = Promise.resolve();
+let syncing: Promise<void> | null = null;
+let refreshAgain = false;
+let counts = { messages: 0, diaries: 0 };
+let pages = { messages: 1, diaries: 1, photos: 1 };
+let versions: Me["versions"] | null = null;
+let photoCount = 0;
+let albums: Me["albums"] = [];
+let unread = 0;
+let reading = false;
+let readRevision = 0;
 
-export async function hydrateFromServer() {
-  if (syncing) return;
-  syncing = true;
-  try {
-    const meData: Me = await api.me();
-    cache.me = meData.me;
-    cache.partner = meData.partner;
-    cache.coupleId = meData.couple.id;
-    cache.inviteCode = meData.couple.inviteCode;
-    cache.startDate = meData.couple.startDate;
-    cache.cityA = meData.couple.cityA;
-    cache.cityB = meData.couple.cityB;
-    cache.secret = meData.couple.secret || undefined;
+export function resetStore() {
+  generation++;
+  setViewer(null);
+  cache = { ...initial, theme: cache.theme };
+  pages = { messages: 1, diaries: 1, photos: 1 };
+  versions = null;
+  unread = photoCount = 0;
+  albums = [];
+  reading = false;
+  counts = { messages: 0, diaries: 0 };
+  lastFullSync = 0;
+  syncing = null;
+  refreshAgain = false;
+  writes = Promise.resolve();
+  // 删除旧版跨账号共用的明文缓存。
+  try { localStorage.removeItem("ld_cache"); } catch {}
+}
 
-    const [photos, diaries, messages, anniv, wishes, places, moods, complaints] = await Promise.all([
-      api.listPhotos(),
-      api.listDiaries(),
-      api.listMessages(),
-      api.listAnniversaries(),
-      api.listWishes(),
-      api.listPlaces(),
-      api.listMoods(),
-      api.listComplaints(),
+async function loadHistory<T extends { id: string; createdAt?: string }>(
+  kind: keyof typeof pages, limit: number
+) {
+  const result: T[] = [];
+  const isChat = kind === "messages";
+  for (let page = 0; page < limit; page++) {
+    const batch = (isChat
+      ? page ? await api.olderMessages(result[0].id, result[0].createdAt) : await api.listMessages()
+      : kind === "photos" ? await api.listPhotos(result.at(-1)?.id, undefined, result.at(-1)?.createdAt)
+      : await api.listDiaries(result.at(-1)?.id, result.at(-1)?.createdAt)) as T[];
+    if (isChat) result.unshift(...batch);
+    else result.push(...batch);
+    if (batch.length < (isChat ? 500 : kind === "photos" ? 60 : 50)) break;
+  }
+  return result;
+}
+
+async function refresh(session: number) {
+  do {
+    refreshAgain = false;
+    const version = revision;
+    const readVersion = readRevision;
+    await writes;
+    if (generation !== session) return;
+    const account = await api.me();
+    const { me, partner, couple, counts: totals, versions: latest } = account;
+    if (generation !== session) return;
+    if (cache.me && (cache.me.id !== me.id || cache.coupleId !== couple.id)) {
+      window.location.reload();
+      return;
+    }
+    setViewer(me.id);
+    // 登录时拉取各模块首屏。后续按 SQLite 事务内更新的版本号取变化的模块。
+    const changed = (key: string) => !versions || latest[key] !== versions[key];
+    const [photos, diaries, messages, anniversaries, wishes, places, moods, complaints] = await Promise.all([
+      changed("photos") ? loadHistory<Photo>("photos", pages.photos) : cache.photos,
+      changed("diaries") || changed("day") ? loadHistory<Diary>("diaries", pages.diaries) : cache.diaries,
+      changed("messages") ? syncMessages(account) : cache.messages,
+      changed("anniversaries") || changed("day") ? api.listAnniversaries() : cache.anniversaries,
+      changed("wishes") ? api.listWishes() : cache.wishes,
+      changed("places") ? api.listPlaces() : cache.places,
+      changed("moods") ? api.listMoods() : cache.moods,
+      changed("complaints") ? api.listComplaints() : cache.complaints,
     ]);
-    cache.photos = photos as Photo[];
-    cache.diaries = diaries as Diary[];
-    cache.messages = messages as Message[];
-    cache.anniversaries = anniv as Anniversary[];
-    cache.wishes = wishes as Wish[];
-    cache.places = places as Place[];
-    cache.moods = moods as MoodEntry[];
-    cache.complaints = complaints as Complaint[];
-
+    if (generation !== session) return;
+    if (revision !== version) {
+      refreshAgain = true;
+      continue;
+    }
+    versions = latest;
+    albums = account.albums;
+    photoCount = account.photos;
+    if (!reading && readVersion === readRevision) {
+      cache.lastMessageId = account.readId;
+      unread = account.unread;
+    }
+    counts = totals;
+    cache = {
+      ...cache, me, partner, coupleId: couple.id, inviteCode: couple.inviteCode,
+      startDate: couple.startDate, cityA: couple.cityA, cityB: couple.cityB,
+      secret: couple.secret || undefined, photos: photos as Photo[], diaries, messages,
+      anniversaries: anniversaries as Anniversary[], wishes: wishes as Wish[],
+      places: places as Place[], moods: moods as MoodEntry[], complaints: complaints as Complaint[],
+      partnerReadAt: account.partnerReadAt ?? null,
+      partnerReadId: account.partnerReadId ?? null,
+    };
     lastFullSync = Date.now();
     emit();
-  } catch {
-    tryRestoreFromLocal();
-  } finally {
-    syncing = false;
+  } while (refreshAgain);
+}
+
+export function hydrateFromServer() {
+  if (syncing) {
+    refreshAgain = true;
+    return syncing;
+  }
+  const session = generation;
+  syncing = refresh(session).finally(() => {
+    if (session === generation) syncing = null;
+  });
+  return syncing;
+}
+
+function reportFailure(err: unknown) {
+  if (err instanceof RequestError && err.status === 401) {
+    window.dispatchEvent(new Event("ld:expired"));
+    return;
+  }
+  const message = err instanceof RequestError ? err.message : "同步失败，请检查网络后重试";
+  window.dispatchEvent(new CustomEvent("ld:error", { detail: { message } }));
+}
+
+async function loadMore(kind: keyof typeof pages) {
+  const session = generation;
+  try {
+    if (syncing) await syncing;
+    if (generation !== session) return false;
+    const first = cache.messages[0]?.id;
+    if (kind === "messages" && first) {
+      const previous = cache.messages;
+      const older = await api.olderMessages(first, previous[0]?.createdAt) as Message[];
+      if (cache.messages !== previous) return false;
+      cache.messages = [...older, ...previous];
+    } else if (kind === "diaries") {
+      const previous = cache.diaries;
+      const lastDiary = previous.at(-1);
+      const older = await api.listDiaries(lastDiary?.id, lastDiary?.createdAt) as Diary[];
+      if (cache.diaries !== previous) return false;
+      cache.diaries = [...previous, ...older];
+    } else if (kind === "photos") {
+      const previous = cache.photos;
+      const lastPhoto = previous.at(-1);
+      const older = await api.listPhotos(lastPhoto?.id, undefined, lastPhoto?.createdAt);
+      if (cache.photos !== previous) return false;
+      cache.photos = [...previous, ...older];
+    } else return false;
+    revision++;
+    pages[kind]++;
+    emit();
+    return true;
+  } catch (err) {
+    if (session === generation) reportFailure(err);
+    return false;
   }
 }
 
-function tryRestoreFromLocal() {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem("ld_cache");
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    if (data.photos) cache.photos = data.photos;
-    if (data.diaries) cache.diaries = data.diaries;
-    if (data.messages) cache.messages = data.messages;
-    if (data.anniversaries) cache.anniversaries = data.anniversaries;
-    if (data.wishes) cache.wishes = data.wishes;
-    if (data.places) cache.places = data.places;
-    if (data.moods) cache.moods = data.moods;
-    if (data.complaints) cache.complaints = data.complaints;
-    emit();
-  } catch {}
+async function syncMessages(account: Me) {
+  const last = cache.messages.at(-1);
+  const delta = account.counts.messages - counts.messages;
+  const verDelta = Number(account.versions.messages) - Number(versions?.messages ?? 0);
+  if (last && delta > 0 && delta <= 2500 && verDelta === delta) {
+    const merged = [...cache.messages];
+    const seen = new Set(merged.map(m => m.id));
+    let cursorAt = last.createdAt;
+    let cursorId = last.id;
+    let pulled = 0;
+    for (let batchIdx = 0; batchIdx < 5 && pulled < delta; batchIdx++) {
+      const batch = (await api.listMessages(cursorAt, cursorId)) as Message[];
+      if (!batch.length) break;
+      for (const m of batch) {
+        if (!seen.has(m.id)) {
+          seen.add(m.id);
+          merged.push(m);
+          pulled++;
+        }
+      }
+      const tail = batch.at(-1)!;
+      cursorAt = tail.createdAt;
+      cursorId = tail.id;
+      if (batch.length < 500) break;
+    }
+    if (pulled === delta) return merged;
+  }
+  return loadHistory<Message>("messages", pages.messages);
 }
 
 // ====== Profile（兼容老接口）======
@@ -285,329 +409,250 @@ function buildProfile(): Profile {
 
 // ====== Store（与原 API 相同）======
 
-function withSync<T>(fn: () => Promise<T>): T | undefined {
-  fn().catch((e) => {
-    console.error("sync error:", e);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("ld:error", { detail: { message: e?.message || "同步失败，请检查网络" } }));
+// 依次提交写操作，避免快速编辑时旧响应覆盖新值。仅在服务器确认后替换列表。
+function save<T>(request: () => Promise<T>, commit?: (data: T) => void): Promise<boolean> {
+  const session = generation;
+  revision++;
+  const result = writes.then(async () => {
+    if (generation !== session || !cache.me) return false;
+    try {
+      const data = await request();
+      if (generation !== session) return false;
+      commit?.(data);
+      emit();
+      return true;
+    } catch (err) {
+      if (generation === session) {
+        reportFailure(err);
+        if (generation === session) void hydrateFromServer().catch(reportFailure);
+      }
+      return false;
     }
   });
-  return undefined;
+  writes = result.then(() => {});
+  return result;
 }
 
 export const store = {
   profile: {
     get: (): Profile => buildProfile(),
     set: (p: Partial<Profile>) => {
-      const userPatch: Record<string, unknown> = {};
-      const couplePatch: Record<string, unknown> = {};
-
       if (p.theme) {
         cache.theme = p.theme;
         writeTheme(p.theme);
+        emit();
       }
-      if ("yourName" in p && p.yourName !== undefined) {
-        userPatch.name = p.yourName;
-        if (cache.me) cache.me.name = p.yourName;
+      const patch = {
+        name: p.yourName?.trim(), avatar: p.yourAvatar, status: p.yourStatus,
+        statusText: "yourStatusText" in p ? p.yourStatusText || null : undefined,
+        cityA: p.cityA?.trim(), cityB: p.cityB?.trim(), startDate: p.startDate,
+        secret: "secret" in p ? p.secret?.trim() || null : undefined,
+      };
+      if (Object.values(patch).some(v => v !== undefined)) {
+        return save(() => api.patchProfile(patch), () => {
+          if (!cache.me) return;
+          if (patch.name !== undefined) cache.me.name = patch.name;
+          if (patch.avatar !== undefined) cache.me.avatar = patch.avatar;
+          if (patch.status !== undefined) cache.me.status = patch.status;
+          if (patch.statusText !== undefined) cache.me.statusText = patch.statusText;
+          if (p.yourStatusUpdatedAt) cache.me.statusUpdatedAt = p.yourStatusUpdatedAt;
+          if (patch.cityA !== undefined) cache.cityA = patch.cityA;
+          if (patch.cityB !== undefined) cache.cityB = patch.cityB;
+          if (patch.startDate !== undefined) cache.startDate = patch.startDate;
+          if (patch.secret !== undefined) cache.secret = patch.secret || undefined;
+        });
       }
-      if ("yourAvatar" in p && p.yourAvatar !== undefined) {
-        userPatch.avatar = p.yourAvatar;
-        if (cache.me) cache.me.avatar = p.yourAvatar;
-      }
-      if ("yourStatus" in p && p.yourStatus !== undefined) {
-        userPatch.status = p.yourStatus;
-        if (cache.me) cache.me.status = p.yourStatus;
-      }
-      if ("yourStatusText" in p) {
-        userPatch.statusText = p.yourStatusText || null;
-        if (cache.me) cache.me.statusText = p.yourStatusText || null;
-      }
-      if ("theirName" in p && p.theirName !== undefined) {
-        // 对方名字只能由对方自己改，此处忽略
-      }
-      if ("startDate" in p && p.startDate !== undefined) {
-        couplePatch.startDate = p.startDate;
-        cache.startDate = p.startDate;
-      }
-      if ("cityA" in p && p.cityA !== undefined) {
-        couplePatch.cityA = p.cityA;
-        cache.cityA = p.cityA;
-      }
-      if ("cityB" in p && p.cityB !== undefined) {
-        couplePatch.cityB = p.cityB;
-        cache.cityB = p.cityB;
-      }
-      if ("secret" in p) {
-        couplePatch.secret = p.secret || null;
-        cache.secret = p.secret || undefined;
-      }
-      // 对方头像/状态不允许改（应该是对方自己的事）
-      // 但为了 UI 兼容性，我们也忽略 theirAvatar/theirStatus 等
-
-      emit();
-      const merged: Record<string, unknown> = { ...userPatch, ...couplePatch };
-      delete merged.theirName;
-      if (Object.keys(merged).length > 0) {
-        api.patchProfile(merged).catch((e) => console.error(e));
-      }
+      return Promise.resolve(true);
     },
   },
 
   photos: {
-    list: (): Photo[] => cache.photos,
-    add: (p: Omit<Photo, "id" | "createdAt">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Photo = { ...p, id: tempId, createdAt: new Date().toISOString() };
-      cache.photos = [optimistic, ...cache.photos];
-      emit();
-      withSync(async () => {
-        const real = (await api.addPhoto(p)) as Photo;
-        cache.photos = cache.photos.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    update: (id: string, patch: Partial<Photo>) => {
-      cache.photos = cache.photos.map((p) => (p.id === id ? { ...p, ...patch } : p));
-      emit();
-      withSync(async () => {
-        await api.patchPhoto(id, { caption: patch.caption, location: patch.location });
-      });
-    },
-    remove: (id: string) => {
-      cache.photos = cache.photos.filter((p) => p.id !== id);
-      emit();
-      withSync(() => api.removePhoto(id) as Promise<unknown>);
-    },
+    list: () => cache.photos,
+    count: () => photoCount,
+    albums: () => albums,
+    more: () => loadMore("photos"),
+    add: (photo: Omit<Photo, "id" | "createdAt">) =>
+      save(() => api.addPhoto(photo), data => { cache.photos = [data as Photo, ...cache.photos]; photoCount++; }),
+    update: (id: string, patch: Partial<Photo>) =>
+      save(() => api.patchPhoto(id, patch), data => {
+        cache.photos = cache.photos.map(p => p.id === id ? data as Photo : p);
+      }),
+    remove: (id: string) => save(() => api.removePhoto(id), () => {
+      cache.photos = cache.photos.filter(p => p.id !== id);
+      photoCount--;
+    }),
   },
 
   diaries: {
-    list: (): Diary[] => cache.diaries,
-    add: (d: Omit<Diary, "id" | "createdAt" | "authorId">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Diary = {
-        ...d,
-        id: tempId,
-        authorId: cache.me?.id || "",
-        createdAt: new Date().toISOString(),
-      };
-      cache.diaries = [optimistic, ...cache.diaries];
-      emit();
-      withSync(async () => {
-        const real = (await api.addDiary(d)) as Diary;
-        cache.diaries = cache.diaries.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    remove: (id: string) => {
-      cache.diaries = cache.diaries.filter((d) => d.id !== id);
-      emit();
-      withSync(() => api.removeDiary(id) as Promise<unknown>);
-    },
+    list: () => cache.diaries,
+    count: () => counts.diaries,
+    more: () => loadMore("diaries"),
+    add: (d: Omit<Diary, "id" | "createdAt" | "authorId">) =>
+      save(() => api.addDiary(d), data => {
+        cache.diaries = [data as Diary, ...cache.diaries];
+        counts.diaries++;
+      }),
+    update: (id: string, d: Partial<Diary> & { baseVersion?: number }) => save(() => api.patchDiary(id, d), data => {
+      cache.diaries = cache.diaries.map(item => item.id === id ? data as Diary : item);
+    }),
+    remove: (id: string) => save(() => api.removeDiary(id), () => {
+      cache.diaries = cache.diaries.filter(d => d.id !== id);
+      counts.diaries--;
+    }),
   },
 
   messages: {
-    list: (): Message[] => cache.messages,
-    add: (m: Omit<Message, "id" | "createdAt" | "authorId">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Message = {
-        ...m,
-        id: tempId,
-        authorId: cache.me?.id || "",
-        createdAt: new Date().toISOString(),
-      };
-      cache.messages = [...cache.messages, optimistic];
+    list: () => cache.messages,
+    count: () => counts.messages,
+    more: () => loadMore("messages"),
+    add: (m: Omit<Message, "id" | "createdAt" | "authorId">) =>
+      save(() => api.addMessage(m), data => {
+        const msg = data as Message;
+        const exists = cache.messages.some(
+          item => item.id === msg.id || (Boolean(msg.clientMessageId) && item.clientMessageId === msg.clientMessageId)
+        );
+        if (!exists) {
+          cache.messages = [...cache.messages, msg];
+          counts.messages++;
+        } else {
+          cache.messages = cache.messages.map(item =>
+            item.id === msg.id || (Boolean(msg.clientMessageId) && item.clientMessageId === msg.clientMessageId)
+              ? msg
+              : item
+          );
+        }
+      }),
+    upsertLocal: (msg: Message) => {
+      const exists = cache.messages.some(
+        item => item.id === msg.id || (Boolean(msg.clientMessageId) && item.clientMessageId === msg.clientMessageId)
+      );
+      if (!exists) {
+        cache.messages = [...cache.messages, msg];
+        counts.messages++;
+      } else {
+        cache.messages = cache.messages.map(item =>
+          item.id === msg.id || (Boolean(msg.clientMessageId) && item.clientMessageId === msg.clientMessageId)
+            ? msg
+            : item
+        );
+      }
       emit();
-      withSync(async () => {
-        const real = (await api.addMessage(m)) as Message;
-        cache.messages = cache.messages.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
     },
-    clear: () => {
+    clear: () => save(() => api.clearMessages(), () => {
       cache.messages = [];
-      emit();
-      withSync(() => api.clearMessages());
-    },
+      counts.messages = 0;
+    }),
   },
 
   bottles: {
-    add: (text: string) => {
-      withSync(() => api.addBottle(text) as Promise<unknown>);
-    },
-    pickRandom: async (): Promise<Bottle | null> => {
-      try {
-        const r = await api.pickBottle();
-        return (r.picked as Bottle) || null;
-      } catch {
-        return null;
-      }
-    },
+    add: (text: string) => save(() => api.addBottle(text)),
+    pickRandom: async () => (await api.pickBottle()).picked as Bottle | null,
   },
 
   anniversaries: {
-    list: (): Anniversary[] => cache.anniversaries,
-    add: (a: Omit<Anniversary, "id">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Anniversary = { ...a, id: tempId };
-      cache.anniversaries = [...cache.anniversaries, optimistic];
-      emit();
-      withSync(async () => {
-        const real = (await api.addAnniversary(a)) as Anniversary;
-        cache.anniversaries = cache.anniversaries.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    remove: (id: string) => {
-      cache.anniversaries = cache.anniversaries.filter((a) => a.id !== id);
-      emit();
-      withSync(() => api.removeAnniversary(id) as Promise<unknown>);
-    },
+    list: () => cache.anniversaries,
+    add: (a: Omit<Anniversary, "id">) => save(() => api.addAnniversary(a), data => {
+      cache.anniversaries = [...cache.anniversaries, data as Anniversary];
+    }),
+    update: (id: string, patch: Omit<Anniversary, "id">) => save(() => api.patchAnniversary(id, patch), data => {
+      cache.anniversaries = cache.anniversaries.map(a => a.id === id ? data as Anniversary : a);
+    }),
+    remove: (id: string) => save(() => api.removeAnniversary(id), () => {
+      cache.anniversaries = cache.anniversaries.filter(a => a.id !== id);
+    }),
   },
 
   wishes: {
-    list: (): Wish[] => cache.wishes,
-    add: (w: Omit<Wish, "id" | "done">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Wish = { ...w, id: tempId, done: false };
-      cache.wishes = [optimistic, ...cache.wishes];
-      emit();
-      withSync(async () => {
-        const real = (await api.addWish(w)) as Wish;
-        cache.wishes = cache.wishes.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    toggle: (id: string) => {
-      cache.wishes = cache.wishes.map((w) =>
-        w.id === id
-          ? { ...w, done: !w.done, doneAt: w.done ? undefined : new Date().toISOString() }
-          : w
-      );
-      emit();
-      withSync(() => api.toggleWish(id) as Promise<unknown>);
-    },
-    remove: (id: string) => {
-      cache.wishes = cache.wishes.filter((w) => w.id !== id);
-      emit();
-      withSync(() => api.removeWish(id) as Promise<unknown>);
-    },
+    list: () => cache.wishes,
+    add: (w: Omit<Wish, "id" | "done">) => save(() => api.addWish(w), data => {
+      cache.wishes = [data as Wish, ...cache.wishes];
+    }),
+    update: (id: string, patch: Partial<Omit<Wish, "id" | "doneAt">>) => save(() => api.patchWish(id, patch), data => {
+      cache.wishes = cache.wishes.map(w => w.id === id ? data as Wish : w);
+    }),
+    remove: (id: string) => save(() => api.removeWish(id), () => {
+      cache.wishes = cache.wishes.filter(w => w.id !== id);
+    }),
   },
 
   places: {
-    list: (): Place[] => cache.places,
-    add: (p: Omit<Place, "id">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Place = { ...p, id: tempId };
-      cache.places = [...cache.places, optimistic];
-      emit();
-      withSync(async () => {
-        const real = (await api.addPlace(p)) as Place;
-        cache.places = cache.places.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    remove: (id: string) => {
-      cache.places = cache.places.filter((p) => p.id !== id);
-      emit();
-      withSync(() => api.removePlace(id) as Promise<unknown>);
-    },
+    list: () => cache.places,
+    add: (p: Omit<Place, "id">) => save(() => api.addPlace(p), data => {
+      cache.places = [...cache.places, data as Place];
+    }),
+    update: (id: string, patch: Partial<Omit<Place, "id">>) =>
+      save(() => api.patchPlace(id, patch), data => {
+        cache.places = cache.places.map(p => p.id === id ? data as Place : p);
+      }),
+    remove: (id: string) => save(() => api.removePlace(id), () => {
+      cache.places = cache.places.filter(p => p.id !== id);
+    }),
   },
 
   moods: {
-    list: (): MoodEntry[] => cache.moods,
-    set: (date: string, patch: Partial<Omit<MoodEntry, "date">>) => {
-      const idx = cache.moods.findIndex((m) => m.date === date);
-      if (idx >= 0) {
-        cache.moods[idx] = { ...cache.moods[idx], ...patch };
-      } else {
-        cache.moods.push({ date, ...patch });
-      }
-      emit();
-      withSync(() =>
-        api.setMood(date, {
-          yourMood: patch.yourMood,
-          theirMood: patch.theirMood,
-          note: patch.note,
-        }) as Promise<unknown>
-      );
+    list: () => cache.moods,
+    set: (date: string, patch: Pick<MoodEntry, "yourMood" | "note">) => {
+      return save(() => api.setMood(date, { mood: patch.yourMood, note: patch.note }), data => {
+        const updated = data as MoodEntry;
+        cache.moods = cache.moods.some(m => m.date === date)
+          ? cache.moods.map(m => m.date === date ? updated : m)
+          : [...cache.moods, updated];
+      });
     },
-    get: (date: string) => cache.moods.find((m) => m.date === date),
+    get: (date: string) => cache.moods.find(m => m.date === date),
   },
 
   complaints: {
-    list: (): Complaint[] => cache.complaints,
-    add: (c: Omit<Complaint, "id" | "createdAt" | "hammered" | "apologized" | "authorId">) => {
-      const tempId = "temp_" + Date.now();
-      const optimistic: Complaint = {
-        ...c,
-        id: tempId,
-        authorId: cache.me?.id || "",
-        hammered: 0,
-        apologized: false,
-        createdAt: new Date().toISOString(),
-      };
-      cache.complaints = [optimistic, ...cache.complaints];
-      emit();
-      withSync(async () => {
-        const real = (await api.addComplaint(c)) as Complaint;
-        cache.complaints = cache.complaints.map((x) => (x.id === tempId ? real : x));
-        emit();
-      });
-      return optimistic;
-    },
-    hammer: (id: string) => {
-      cache.complaints = cache.complaints.map((c) =>
-        c.id === id ? { ...c, hammered: c.hammered + 1 } : c
-      );
-      emit();
-      withSync(() => api.hammerComplaint(id) as Promise<unknown>);
-    },
-    apologize: (id: string, apology: string) => {
-      cache.complaints = cache.complaints.map((c) =>
-        c.id === id
-          ? { ...c, apologized: true, apology, apologizedAt: new Date().toISOString() }
-          : c
-      );
-      emit();
-      withSync(() => api.apologizeComplaint(id, apology) as Promise<unknown>);
-    },
-    remove: (id: string) => {
-      cache.complaints = cache.complaints.filter((c) => c.id !== id);
-      emit();
-      withSync(() => api.removeComplaint(id) as Promise<unknown>);
-    },
+    list: () => cache.complaints,
+    add: (c: Pick<Complaint, "content" | "category">) => save(() => api.addComplaint(c), data => {
+      cache.complaints = [data as Complaint, ...cache.complaints];
+    }),
+    hammer: (id: string) => save(() => api.hammerComplaint(id), data => {
+      cache.complaints = cache.complaints.map(c => c.id === id ? data as Complaint : c);
+    }),
+    apologize: (id: string, apology: string) => save(() => api.apologizeComplaint(id, apology), data => {
+      cache.complaints = cache.complaints.map(c => c.id === id ? data as Complaint : c);
+    }),
+    remove: (id: string) => save(() => api.removeComplaint(id), () => {
+      cache.complaints = cache.complaints.filter(c => c.id !== id);
+    }),
   },
+
+  flushWrites: () => writes,
 
   // 当前用户辅助方法
   isLoggedIn: () => !!cache.me,
   myId: () => cache.me?.id || null,
   myRole: () => cache.me?.role || null,
+  coupleId: () => cache.coupleId,
+  partnerRead: () => ({ readAt: cache.partnerReadAt, readId: cache.partnerReadId }),
 
   setPartnerOnline: (online: boolean) => {
     cache.partnerOnline = online;
     emit();
   },
 
-  unreadCount: () => {
-    if (!cache.me || !cache.partner) return 0;
-    const lastId = cache.lastMessageId;
-    if (!lastId) return cache.messages.filter((m) => m.authorId !== cache.me!.id).length;
-    const lastIdx = cache.messages.findIndex((m) => m.id === lastId);
-    if (lastIdx < 0) return 0;
-    return cache.messages.slice(lastIdx + 1).filter((m) => m.authorId !== cache.me!.id).length;
-  },
+  unreadCount: () => cache.partner ? unread : 0,
+
+  hasPartner: () => !!cache.partner,
 
   markRead: () => {
-    if (cache.messages.length > 0) {
-      cache.lastMessageId = cache.messages[cache.messages.length - 1].id;
-      emit();
-    }
+    const last = cache.messages.at(-1)?.id;
+    if (!cache.me || !last || cache.lastMessageId === last || reading) return;
+    const session = generation;
+    reading = true;
+    void api.readMessages(last).then(() => {
+      if (session !== generation) return;
+      readRevision++;
+      cache.lastMessageId = last;
+      if (cache.messages.at(-1)?.id === last) unread = 0;
+    }).catch(() => {
+      // 网络恢复或下次同步再尝试，避免清掉尚未确认的未读数。
+    }).finally(() => {
+      if (session !== generation) return;
+      reading = false;
+      if (cache.lastMessageId === last) emit();
+    });
   },
 };
 

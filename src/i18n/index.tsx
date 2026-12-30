@@ -30,17 +30,20 @@ function getByPath(obj: any, path: string): string {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => {
-    if (typeof window !== "undefined") {
+  const [locale, setLocaleState] = useState<Locale>("zh");
+  useEffect(() => {
+    try {
       const saved = localStorage.getItem("locale");
-      if (saved === "zh" || saved === "en") return saved;
-    }
-    return "zh";
-  });
+      if (saved === "zh" || saved === "en") setLocaleState(saved);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+  }, [locale]);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
-    if (typeof window !== "undefined") localStorage.setItem("locale", l);
+    try { localStorage.setItem("locale", l); } catch {}
   }, []);
 
   const t = useCallback(

@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { Brush, Eraser, RotateCcw, Download, Users } from "lucide-react";
+import { api } from "@/lib/api-client";
+import { store } from "@/lib/storage";
+import type { DrawAction } from "@/lib/drawing";
 import { cn } from "@/lib/utils";
 
 const colors = [
@@ -11,112 +14,121 @@ const colors = [
   "#B8DCFF", "#D8C4FF", "#FFB8E0", "#2D2D3D", "#FFFFFF",
 ];
 
+function paint(canvas: HTMLCanvasElement, action: DrawAction) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  if ("clear" in action) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  const sx = canvas.clientWidth / action.width;
+  const sy = canvas.clientHeight / action.height;
+  ctx.globalCompositeOperation = action.erasing ? "destination-out" : "source-over";
+  ctx.strokeStyle = action.color;
+  ctx.lineWidth = action.size * (action.erasing ? 4 : 1);
+  ctx.beginPath();
+  ctx.moveTo(action.x1 * sx, action.y1 * sy);
+  ctx.lineTo(action.x2 * sx, action.y2 * sy);
+  ctx.stroke();
+}
+
 export function DrawBoard() {
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(colors[0]);
   const [size, setSize] = useState(4);
   const [erasing, setErasing] = useState(false);
-  const drawing = useRef(false);
+  const pointer = useRef<number | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
+  const batch = useRef<DrawAction[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const sending = useRef(Promise.resolve());
+  const [failed, setFailed] = useState(false);
+
+  // 本地立即绘制，网络按顺序批量提交，避免慢请求在清屏后重新绘制旧笔迹。
+  const flush = () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const actions = batch.current.splice(0);
+    if (!actions.length) return;
+    const viewer = store.myId();
+    sending.current = sending.current.then(async () => {
+      if (!viewer || store.myId() !== viewer) return;
+      try { await api.draw({ actions }); }
+      catch { setFailed(true); }
+    });
+  };
+
+  const draw = (action: DrawAction) => {
+    if (!canvasRef.current) return;
+    paint(canvasRef.current, action);
+    batch.current.push(action);
+    if (batch.current.length >= 128 || "clear" in action) flush();
+    else if (!timer.current) timer.current = setTimeout(flush, 60);
+  };
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const dpr = window.devicePixelRatio || 1;
-    let resizeId = 0;
+    const canvas = canvasRef.current!;
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const saved = canvas.toDataURL();
-      const currentId = ++resizeId;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      const dpr = window.devicePixelRatio || 1;
+      const saved = document.createElement("canvas");
+      saved.width = canvas.width;
+      saved.height = canvas.height;
+      saved.getContext("2d")?.drawImage(canvas, 0, 0);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
       ctx.scale(dpr, dpr);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      const img = new Image();
-      img.onload = () => {
-        if (currentId !== resizeId) return;
-        ctx.drawImage(img, 0, 0);
-      };
-      img.src = saved;
+      ctx.drawImage(saved, 0, 0, width, height);
     };
     resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    const receive = (event: Event) => {
+      const payload = (event as CustomEvent).detail;
+      for (const action of payload.actions ?? [payload]) paint(canvas, action);
+    };
+    window.addEventListener("ld:draw", receive);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("ld:draw", receive);
+      flush();
+    };
   }, []);
 
-  const getPos = (e: React.PointerEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  };
-
-  const onDown = (e: React.PointerEvent) => {
-    drawing.current = true;
-    last.current = getPos(e);
-  };
-
-  const onMove = (e: React.PointerEvent) => {
-    if (!drawing.current || !canvasRef.current) return;
-    const ctx = canvasRef.current.getContext("2d");
-    if (!ctx) return;
-    const pos = getPos(e);
-    ctx.globalCompositeOperation = erasing ? "destination-out" : "source-over";
-    ctx.strokeStyle = color;
-    ctx.lineWidth = erasing ? size * 4 : size;
-    ctx.beginPath();
-    ctx.moveTo(last.current!.x, last.current!.y);
-    ctx.lineTo(pos.x, pos.y);
-    ctx.stroke();
-    const lastPos = last.current!;
-    broadcastStroke(lastPos.x, lastPos.y, pos.x, pos.y);
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointer.current !== e.pointerId) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const start = last.current ?? pos;
+    draw({
+      x1: start.x, y1: start.y, x2: pos.x, y2: pos.y,
+      width: rect.width, height: rect.height, color, size, erasing,
+    });
     last.current = pos;
   };
-
-  const onUp = () => {
-    drawing.current = false;
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointer.current !== null || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointer.current = e.pointerId;
+    onMove(e);
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointer.current !== e.pointerId) return;
+    pointer.current = null;
     last.current = null;
+    flush();
   };
-
-  useEffect(() => {
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource("/api/events");
-      es.onmessage = (ev) => {
-        try {
-          const event = JSON.parse(ev.data);
-          if (event.type !== "draw") return;
-          if (!canvasRef.current) return;
-          const ctx = canvasRef.current.getContext("2d");
-          if (!ctx) return;
-          const d = event.payload as { x1: number; y1: number; x2: number; y2: number; color: string; erasing: boolean; size: number };
-          ctx.globalCompositeOperation = d.erasing ? "destination-out" : "source-over";
-          ctx.strokeStyle = d.color;
-          ctx.lineWidth = d.erasing ? d.size * 4 : d.size;
-          ctx.beginPath();
-          ctx.moveTo(d.x1, d.y1);
-          ctx.lineTo(d.x2, d.y2);
-          ctx.stroke();
-        } catch {}
-      };
-    } catch {}
-    return () => { if (es) es.close(); };
-  }, []);
-
-  const broadcastStroke = (x1: number, y1: number, x2: number, y2: number) => {
-    fetch("/api/draw", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x1, y1, x2, y2, color, erasing, size }),
-    }).catch(() => {});
-  };
-
   const clear = () => {
-    const c = canvasRef.current;
-    if (!c) return;
-    c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+    if (!confirm(t("games.confirmClear"))) return;
+    setFailed(false);
+    draw({ clear: true });
   };
 
   const save = () => {
@@ -140,13 +152,15 @@ export function DrawBoard() {
       </div>
       <p className="text-xs opacity-70 mb-4 ml-11">{t("games.drawDesc")}</p>
 
+      {failed && <p role="alert" className="text-xs text-rose-500 mb-2">{t("games.syncFailed")}</p>}
       <div className="glass-light glass-highlight rounded-2xl p-1 mb-3">
         <canvas
           ref={canvasRef}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
-          onPointerLeave={onUp}
+          onPointerCancel={onUp}
+          onLostPointerCapture={onUp}
           style={{ touchAction: "none" }}
           className="w-full h-[360px] sm:h-[420px] rounded-xl bg-white/80 dark:bg-zinc-900/60 cursor-crosshair block"
         />

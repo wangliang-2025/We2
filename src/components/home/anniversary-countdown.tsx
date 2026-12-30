@@ -7,23 +7,7 @@ import { store, type Anniversary } from "@/lib/storage";
 import { CalendarHeart, Sparkles } from "lucide-react";
 import Link from "next/link";
 
-function nextOccurrence(a: Anniversary): Date {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const orig = new Date(a.date);
-  if (!a.repeat) return orig;
-  const next = new Date(today.getFullYear(), orig.getMonth(), orig.getDate());
-  if (next.getTime() < today.getTime()) {
-    next.setFullYear(today.getFullYear() + 1);
-  }
-  return next;
-}
-
-function daysBetween(target: Date) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+import { nextOccurrence, daysBetween } from "@/lib/calendar";
 
 export function AnniversaryCountdown() {
   const { t } = useI18n();
@@ -42,7 +26,7 @@ export function AnniversaryCountdown() {
 
   const next = useMemo(() => {
     const all = [...items];
-    if (profileStart) {
+    if (profileStart && !items.some(item => item.repeat && item.date === profileStart)) {
       all.push({
         id: "__start__",
         name: t("anniversary.presetTogether"),
@@ -54,6 +38,7 @@ export function AnniversaryCountdown() {
     if (all.length === 0) return null;
     const sorted = all
       .map((a) => ({ ...a, nextDate: nextOccurrence(a) }))
+      .filter(a => daysBetween(a.nextDate) >= 0)
       .sort((a, b) => a.nextDate.getTime() - b.nextDate.getTime());
     return sorted[0];
   }, [items, profileStart, t]);
@@ -75,7 +60,7 @@ export function AnniversaryCountdown() {
         <Link href="/anniversary" className="block group">
           <div className="flex items-baseline gap-3 mb-1">
             <span className="text-4xl sm:text-5xl font-bold text-gradient-warm tabular-nums">
-              {daysBetween(nextOccurrence(next))}
+              {daysBetween(next.nextDate)}
             </span>
             <span className="text-sm opacity-70">{t("home.daysShort")}</span>
           </div>

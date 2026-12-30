@@ -21,10 +21,10 @@ export function LoveGenerator() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
 
-  const refresh = async () => {
+  const refresh = async (manual = false) => {
     setLoading(true);
     try {
-      const r = await api.aiLoveQuote(locale);
+      const r = await api.aiLoveQuote(locale, manual);
       setQuote(r.content);
       setSource(r.source);
     } catch {
@@ -95,7 +95,7 @@ export function LoveGenerator() {
 
         <div className="flex gap-2">
           <button
-            onClick={refresh}
+            onClick={() => refresh(true)}
             disabled={loading}
             className="btn-macaron text-sm flex-1 flex items-center justify-center gap-2 disabled:opacity-60"
           >

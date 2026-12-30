@@ -12,3 +12,7 @@ dist/
 .vscode/
 next-env.d.ts
 prisma/prisma/
+
+uploads/
+prisma/*.db*
+*.tsbuildinfo

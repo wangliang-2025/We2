@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/db";
+import { findAccount, normalizeEmail } from "@/lib/auth";
 import { apiHandler, createSession, verifyPassword, ApiError } from "@/lib/auth";
 
 const loginAttempts = new Map<string, { count: number; lastAttempt: number }>();
@@ -20,19 +20,19 @@ function checkRateLimit(key: string): boolean {
 export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const { email, password } = await req.json();
-    if (!email || !password) throw new ApiError(400, "请输入邮箱和密码");
+    if (!email || typeof password !== "string" || !password) throw new ApiError(400, "请输入邮箱和密码");
 
-    if (!checkRateLimit(email.trim().toLowerCase())) {
+    if (!checkRateLimit(normalizeEmail(email))) {
       throw new ApiError(429, "尝试次数过多，请 1 分钟后重试");
     }
 
-    const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    const user = await findAccount(email);
     if (!user) throw new ApiError(401, "邮箱或密码错误");
 
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) throw new ApiError(401, "邮箱或密码错误");
 
-    loginAttempts.delete(email.trim().toLowerCase());
+    loginAttempts.delete(normalizeEmail(email));
 
     await createSession({
       userId: user.id,

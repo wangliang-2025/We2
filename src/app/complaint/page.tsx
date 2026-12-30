@@ -1,9 +1,12 @@
 "use client";
 
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useToast } from "@/components/toast-provider";
 import { store, type Complaint, type Profile } from "@/lib/storage";
 import { api } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
@@ -154,8 +157,10 @@ export default function ComplaintPage() {
         </div>
       )}
 
-      <AnimatePresence>
+      <ModalPresence>
         {showNew && <NewComplaintModal onClose={() => setShowNew(false)} />}
+      </ModalPresence>
+      <AnimatePresence>
         {hammerEvent && <HammerEffect rect={hammerEvent.rect} />}
       </AnimatePresence>
     </div>
@@ -205,7 +210,7 @@ function ComplaintCard({
   onHammer: (id: string, target: HTMLElement) => void;
 }) {
   const { t } = useI18n();
-  const cat = categories.find((x) => x.id === c.category)!;
+  const cat = categories.find((x) => x.id === c.category) ?? categories[0];
   const [showApology, setShowApology] = useState(false);
   const [shaking, setShaking] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -227,7 +232,7 @@ function ComplaintCard({
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.04 }}
+      transition={{ delay: Math.min(index, 8) * 0.04 }}
     >
       <GlassCard
         variant="strong"
@@ -306,31 +311,31 @@ function ComplaintCard({
                   >
                     <Hammer size={12} /> {t("complaint.hammer")}
                   </button>
-                  <button
+                  {!isMine && <button
                     onClick={() => setShowApology(true)}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-mint-400 text-white text-xs font-bold shadow-md hover:scale-105 transition-transform"
                     title={t("complaint.apologize")}
                   >
                     <HandHeart size={12} /> {t("complaint.apologize")}
-                  </button>
+                  </button>}
                 </>
               )}
-              <button
-                onClick={() => store.complaints.remove(c.id)}
+              {isMine && <button aria-label={t("common.delete")}
+                onClick={() => { if (confirm(t("common.deleteConfirm"))) void store.complaints.remove(c.id); }}
                 className="p-1.5 rounded-full opacity-50 hover:opacity-100 hover:text-rose-500 transition-all"
               >
                 <Trash2 size={12} />
-              </button>
+              </button>}
             </div>
           </div>
         </motion.div>
       </GlassCard>
 
-      <AnimatePresence>
-        {showApology && (
+      <ModalPresence>
+        {showApology && !c.apologized && !isMine && (
           <ApologyModal complaint={c} onClose={() => setShowApology(false)} />
         )}
-      </AnimatePresence>
+      </ModalPresence>
     </motion.div>
   );
 }
@@ -340,19 +345,19 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
   const [content, setContent] = useState("");
   const [category, setCategory] = useState<Category>("small");
 
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
     if (!content.trim()) return;
-    store.complaints.add({ content: content.trim(), category });
-    onClose();
+    setSaving(true);
+    const ok = await store.complaints.add({ content: content.trim(), category });
+    setSaving(false);
+    if (ok) onClose();
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%" }}
@@ -367,7 +372,7 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
             <Megaphone className="text-rose-500" size={20} />
             {t("complaint.add")}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
             <X size={20} />
           </button>
         </div>
@@ -401,25 +406,26 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
             onChange={(e) => setContent(e.target.value)}
             placeholder={t("complaint.contentPlaceholder")}
             className="input-glass min-h-[120px] resize-none leading-relaxed"
-            autoFocus
+            data-initial-focus=""
           />
 
           <div className="flex gap-2 justify-end pt-2">
-            <button onClick={onClose} className="btn-glass text-sm">
+            <button disabled={saving} onClick={onClose} className="btn-glass text-sm">
               {t("common.cancel")}
             </button>
-            <button onClick={save} className="btn-macaron text-sm" disabled={!content.trim()}>
+            <button onClick={save} className="btn-macaron text-sm" disabled={saving || !content.trim()}>
               {t("complaint.submit")}
             </button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }
 
 function ApologyModal({ complaint, onClose }: { complaint: Complaint; onClose: () => void }) {
   const { t } = useI18n();
+  const { toast } = useToast();
   const [text, setText] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const presets = [
@@ -428,29 +434,29 @@ function ApologyModal({ complaint, onClose }: { complaint: Complaint; onClose: (
     t("complaint.preset3"),
     t("complaint.preset4"),
   ];
-  const submit = () => {
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (saving) return;
     if (!text.trim()) return;
-    store.complaints.apologize(complaint.id, text.trim());
-    onClose();
+    setSaving(true);
+    const ok = await store.complaints.apologize(complaint.id, text.trim());
+    setSaving(false);
+    if (ok) onClose();
   };
   const askAi = async () => {
     setAiLoading(true);
     try {
       const r = await api.aiApology(complaint.content);
-      setText(r.content);
+      setText(current => current === text ? r.content : current);
     } catch (e) {
-      alert(`AI 暂时没回应：${e instanceof Error ? e.message : e}`);
+      toast("error", `AI 暂时没回应：${e instanceof Error ? e.message : e}`);
     } finally {
       setAiLoading(false);
     }
   };
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%" }}
@@ -465,7 +471,7 @@ function ApologyModal({ complaint, onClose }: { complaint: Complaint; onClose: (
             <HandHeart className="text-emerald-500" size={20} />
             {t("complaint.apologize")}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
             <X size={20} />
           </button>
         </div>
@@ -494,18 +500,18 @@ function ApologyModal({ complaint, onClose }: { complaint: Complaint; onClose: (
           onChange={(e) => setText(e.target.value)}
           placeholder={t("complaint.apologyPlaceholder")}
           className="input-glass min-h-[100px] resize-none"
-          autoFocus
+          data-initial-focus=""
         />
         <div className="flex gap-2 justify-end pt-3">
-          <button onClick={onClose} className="btn-glass text-sm">
+          <button disabled={saving} onClick={onClose} className="btn-glass text-sm">
             {t("common.cancel")}
           </button>
-          <button onClick={submit} className="btn-macaron text-sm" disabled={!text.trim()}>
+          <button onClick={submit} className="btn-macaron text-sm" disabled={saving || !text.trim()}>
             <Heart size={14} className="inline mr-1" /> {t("complaint.sendApology")}
           </button>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }
 

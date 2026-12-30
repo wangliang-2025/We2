@@ -361,50 +361,37 @@ docker compose up -d
 git pull && docker compose up -d --build
 ```
 
-### 备份数据库 + 图片
+### 备份数据库 + 图片（V1.3.5）
 
-数据都在 Docker volume `love-data` 里。每周备份一次：
+`deploy/backup.sh` 自动识别当前 Compose 项目或非 Docker 本地部署，通过互斥锁防并发，在临时目录制作 SQLite 一致性在线快照（`pragma quick_check` + `foreign_key_check`）、打包图片/配置/证书并校验 `tar -tzf` 与 SHA-256，全部通过后原子发布带 `COMPLETE` 标记的 `batch-<id>/`。任意环节失败不影响上一组有效备份。
 
 ```bash
-# 创建备份
-docker run --rm \
-  -v love-diary_love-data:/data:ro \
-  -v /var/backups:/backup \
-  alpine tar -czf "/backup/love-data-$(date +%Y%m%d).tar.gz" -C /data .
+# 手动执行一次完整备份（Docker 模式自动识别）
+bash deploy/backup.sh
 
-# 自动每天凌晨 3 点备份（编辑 cron）
-crontab -e
-# 加一行：
-0 3 * * * docker run --rm -v love-diary_love-data:/data:ro -v /var/backups:/backup alpine tar -czf "/backup/love-data-$(date +\%Y\%m\%d).tar.gz" -C /data . && find /var/backups -name "love-data-*.tar.gz" -mtime +30 -delete
+# 非 Docker 本地部署
+bash deploy/backup.sh --mode local --db ./prisma/local.db --uploads ./uploads --env ./.env
+
+# 预览 GFS 分层保留（每日 7 组 / 每周 4 组 / 每月 6 组，永不删除最新组与 KEEP 手工组）
+bash deploy/backup.sh --prune-preview
+bash deploy/backup.sh --prune
+
+# 显式安装每日 03:00 定时任务（自动检测已有计划防重复）
+bash deploy/backup.sh --install-cron
+
+# 告警去重监测与运维状态接口
+bash deploy/backup.sh --monitor
+curl -fsS -H "x-cron-secret: YOUR_CRON_SECRET" https://your-domain/api/cron/ops-status
 ```
 
-### 把备份同步到云盘（建议）
+> 可选异地加密复制：设置 `OFFSITE_DIR`（如已挂载的 NAS/WebDAV 目录）与 `OFFSITE_PASSPHRASE`，脚本会在本地完成 AES-256-GCM 加密并生成 `.sha256` 后复制；远端失败时保留本地有效副本。
+
+### 空环境恢复演练
+
+使用 `deploy/restore-drill.sh` 恢复到一个全新空目录（若目标非空直接拒绝，防止覆盖生产数据），并务必为演练实例设置 `WE2_BLOCK_OUTBOUND=1` 阻断真实推送与 AI 请求：
 
 ```bash
-# 安装 rclone
-curl https://rclone.org/install.sh | sudo bash
-
-# 配置（一次性，按提示选阿里云盘 / OneDrive / Google Drive 等）
-rclone config
-
-# 上传到云盘
-rclone copy /var/backups/love-data-$(date +%Y%m%d).tar.gz mycloud:backups/
-```
-
-### 手动恢复数据
-
-```bash
-# 停服务
-docker compose down
-
-# 恢复备份
-docker run --rm \
-  -v love-diary_love-data:/data \
-  -v /var/backups:/backup \
-  alpine sh -c "rm -rf /data/* && tar -xzf /backup/love-data-XXXXXX.tar.gz -C /data"
-
-# 重启
-docker compose up -d
+bash deploy/restore-drill.sh /var/backups/love-diary/batch-<id> /tmp/we2-drill-empty
 ```
 
 ---

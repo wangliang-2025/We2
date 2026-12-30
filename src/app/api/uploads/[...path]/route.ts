@@ -17,20 +17,12 @@ export async function GET(_: NextRequest, { params }: { params: { path: string[]
   const me = await getCurrentUser();
   if (!me) return new NextResponse("未登录", { status: 401 });
 
-  const segments = params.path;
-  if (!segments || segments.length < 2) return new NextResponse("参数错误", { status: 400 });
-
-  const [coupleId, ...rest] = segments;
+  const [coupleId, file, ...extra] = params.path;
   if (coupleId !== me.coupleId) return new NextResponse("无权访问", { status: 403 });
-
-  const safeRel = path.posix.join(coupleId, ...rest).replace(/\\/g, "/");
-  if (safeRel.includes("..")) return new NextResponse("非法路径", { status: 400 });
-
-  const fullPath = path.join(UPLOAD_DIR, safeRel);
-  const resolved = path.resolve(fullPath);
-  if (!resolved.startsWith(UPLOAD_DIR + path.sep) && resolved !== UPLOAD_DIR) {
+  if (extra.length || !file || !/^[\w-]+(?:\.thumb)?\.(?:webp|jpe?g|png|gif)$/i.test(file)) {
     return new NextResponse("非法路径", { status: 400 });
   }
+  const resolved = path.join(UPLOAD_DIR, me.coupleId, file);
   try {
     const data = await readFile(resolved);
     const ext = path.extname(resolved).toLowerCase();
@@ -38,7 +30,7 @@ export async function GET(_: NextRequest, { params }: { params: { path: string[]
     return new NextResponse(data, {
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "private, max-age=31536000",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

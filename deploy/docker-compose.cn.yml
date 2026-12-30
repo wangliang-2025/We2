@@ -15,7 +15,10 @@ services:
     volumes:
       - love-data:/data
     environment:
+      - HOME_TIMEZONE=${HOME_TIMEZONE:-Asia/Shanghai}
+      - CRON_SECRET=${CRON_SECRET:-}
       - JWT_SECRET=${JWT_SECRET}
+      - INTEGRATION_SECRET=${INTEGRATION_SECRET:-}
       - AI_PROVIDER=${AI_PROVIDER:-}
       - AI_API_KEY=${AI_API_KEY:-}
       - AI_BASE_URL=${AI_BASE_URL:-}

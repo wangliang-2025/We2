@@ -8,8 +8,8 @@ import { Cloud, Sun, CloudRain, CloudSnow, MapPin } from "lucide-react";
 
 type Weather = {
   city: string;
-  temp: number;
-  condition: "sunny" | "cloudy" | "rainy" | "snowy";
+  temp?: number;
+  condition?: "sunny" | "cloudy" | "rainy" | "snowy";
   desc: string;
 };
 
@@ -26,28 +26,33 @@ export function WeatherWidget() {
   const [data, setData] = useState<Weather[] | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let lastKey = "";
+    let lastFetch = 0;
+    let controller: AbortController | undefined;
     const fetchWeather = async () => {
-      const p = store.profile.get();
-      const cities = [p.cityA, p.cityB].filter(Boolean);
-      if (cities.length === 0) return;
+      const { cityA, cityB } = store.profile.get();
+      const cities = [cityA, cityB].filter(Boolean);
+      const key = JSON.stringify(cities);
+      if (key === lastKey && Date.now() - lastFetch < 600000) return;
+      lastKey = key;
+      lastFetch = Date.now();
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const unavailable = cities.map(city => ({ city, desc: "暂时无法获取" }));
       try {
-        const res = await fetch("/api/weather");
+        const res = await fetch("/api/weather", { signal });
         const json = await res.json();
-        if (cancelled) return;
-        if (json.data?.results) {
-          const valid = json.data.results.filter((r: Weather & { error?: string }) => !r.error);
-          setData(valid.length ? valid : cities.map((city: string) => ({ city, temp: 20, condition: "sunny" as const, desc: "晴" })));
-        }
+        if (signal.aborted) return;
+        const results = json.data?.results;
+        setData(unavailable.map((fallback, i) => results?.[i]?.temp != null ? results[i] : fallback));
       } catch {
-        if (!cancelled) {
-          setData(cities.map((city: string) => ({ city, temp: 20, condition: "cloudy" as const, desc: "多云" })));
-        }
+        if (!signal.aborted) setData(unavailable);
       }
     };
     fetchWeather();
     window.addEventListener("ld:storage", fetchWeather);
-    return () => { cancelled = true; window.removeEventListener("ld:storage", fetchWeather); };
+    return () => { controller?.abort(); window.removeEventListener("ld:storage", fetchWeather); };
   }, []);
 
   if (!data) return <GlassCard className="h-32 animate-pulse" />;
@@ -58,13 +63,13 @@ export function WeatherWidget() {
         <MapPin size={16} className="text-sky-400" />
         {t("home.weather")}
       </div>
-      <div className={data.length > 2 ? "grid grid-cols-2 gap-3" : "grid grid-cols-2 gap-3"}>
+      <div className="grid grid-cols-2 gap-3">
         {data.slice(0, 2).map((w, i) => (
           <div key={i} className="glass-light rounded-2xl p-3 flex items-center gap-3">
-            <WeatherIcon c={w.condition} />
+            {w.condition ? <WeatherIcon c={w.condition} /> : <Cloud className="w-8 h-8 opacity-40" />}
             <div className="min-w-0">
               <div className="text-xs opacity-70 truncate">{w.city}</div>
-              <div className="text-xl font-bold tabular-nums">{w.temp}°</div>
+              <div className="text-xl font-bold tabular-nums">{w.temp == null ? "—" : w.temp + "°"}</div>
               <div className="text-[10px] opacity-60">{w.desc}</div>
             </div>
           </div>

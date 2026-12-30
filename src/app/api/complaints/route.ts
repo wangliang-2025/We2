@@ -1,3 +1,4 @@
+import { requiredText } from "@/lib/record-input";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiHandler, requireUser, ApiError } from "@/lib/auth";
@@ -18,12 +19,13 @@ export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const me = await requireUser();
     const body = await req.json();
-    if (!body.content) throw new ApiError(400, "吐槽内容不能为空");
+    const content = requiredText(body.content, "吐槽", 3000);
+    if (!["small", "big", "cute"].includes(body.category ?? "small")) throw new ApiError(400, "吐槽类型无效");
     const created = await prisma.complaint.create({
       data: {
         coupleId: me.coupleId,
         authorId: me.id,
-        content: body.content,
+        content,
         category: body.category || "small",
       },
     });
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest) {
       actorId: me.id,
       payload: { id: created.id },
     });
-    sendNotificationToPartner(me.id, "complaint", {
+    sendNotificationToPartner(me, "complaint", {
       title: `${me.name} 发了一条吐槽 😤`,
       body: created.content.slice(0, 100),
       tag: "complaint",

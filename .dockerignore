@@ -14,3 +14,7 @@ DEPLOY.md
 .cursor*
 deploy
 *.md
+
+uploads/
+prisma/*.db*
+*.tsbuildinfo

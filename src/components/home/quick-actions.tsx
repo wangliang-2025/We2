@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store } from "@/lib/storage";
@@ -12,17 +12,20 @@ export function QuickActions() {
   const { t } = useI18n();
   const [missSent, setMissSent] = useState(false);
 
-  const sendMiss = () => {
+  const [sending, setSending] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const sendMiss = async () => {
+    if (sending || missSent) return;
+    setSending(true);
+    const ok = await store.messages.add({ text: "💕 想你了", type: "interaction", interactionType: "hug" });
+    setSending(false);
+    if (!ok) return;
     setMissSent(true);
     if (typeof window !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate?.([30, 50, 30]);
     }
-    store.messages.add({
-      text: "💕 想你了",
-      type: "interaction",
-      interactionType: "hug",
-    });
-    setTimeout(() => setMissSent(false), 2000);
+    timer.current = setTimeout(() => setMissSent(false), 2000);
   };
 
   return (
@@ -33,7 +36,7 @@ export function QuickActions() {
       </div>
       <div className="grid grid-cols-5 gap-2">
         <button
-          onClick={sendMiss}
+          disabled={sending || missSent} onClick={sendMiss}
           className="relative flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-gradient-to-br from-rose-100 to-pink-200 dark:from-rose-900/40 dark:to-pink-900/40 hover:scale-105 transition-transform"
         >
           <Heart className="text-rose-500" size={20} />

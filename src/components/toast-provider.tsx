@@ -38,22 +38,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast: addToast }}>
       {children}
-      <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-[200] flex flex-col items-center gap-2 pointer-events-none">
+      <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[200] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm">
         <AnimatePresence>
           {toasts.map((t) => {
             const Icon = t.type === "error" ? AlertCircle : t.type === "success" ? CheckCircle : Info;
-            const bg = t.type === "error" ? "from-rose-400/90 to-pink-500/90" : t.type === "success" ? "from-emerald-400/90 to-mint-500/90" : "from-sky-400/90 to-blue-500/90";
+            const bg = t.type === "error" ? "from-rose-400/95 to-pink-500/95" : t.type === "success" ? "from-emerald-400/95 to-mint-500/95" : "from-sky-400/95 to-blue-500/95";
             return (
               <motion.div
                 key={t.id}
+                role="status"
                 initial={{ opacity: 0, y: 20, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.95 }}
                 className={`pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r ${bg} text-white text-sm font-medium shadow-glow backdrop-blur-md`}
               >
-                <Icon size={14} />
-                <span className="max-w-[280px] truncate">{t.message}</span>
-                <button onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))} className="ml-1 p-0.5 rounded-full hover:bg-white/20">
+                <Icon size={14} className="shrink-0" />
+                <span className="max-w-[260px] line-clamp-2 leading-snug">{t.message}</span>
+                <button aria-label="关闭提示" onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))} className="ml-1 p-0.5 rounded-full hover:bg-white/20 shrink-0">
                   <X size={12} />
                 </button>
               </motion.div>

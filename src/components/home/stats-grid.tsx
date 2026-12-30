@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store } from "@/lib/storage";
+import { localDate } from "@/lib/calendar";
 import { getDuration } from "@/lib/utils";
 import { Image as ImageIcon, BookHeart, MessagesSquare, MapPin, ListChecks, CalendarDays, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
@@ -23,26 +24,26 @@ export function StatsGrid() {
   useEffect(() => {
     const recalc = () => {
       const profile = store.profile.get();
-      const days = getDuration(new Date(profile.startDate)).totalDays;
+      const days = getDuration(localDate(profile.startDate)).totalDays;
       setStats([
         {
           key: "photos",
           icon: ImageIcon,
-          value: store.photos.list().length,
+          value: store.photos.count(),
           label: t("home.stats.photos"),
           gradient: "from-pink-300 to-rose-400",
         },
         {
           key: "diaries",
           icon: BookHeart,
-          value: store.diaries.list().length,
+          value: store.diaries.count(),
           label: t("home.stats.diaries"),
           gradient: "from-purple-300 to-pink-400",
         },
         {
           key: "messages",
           icon: MessagesSquare,
-          value: store.messages.list().length,
+          value: store.messages.count(),
           label: t("home.stats.messages"),
           gradient: "from-sky-300 to-purple-400",
         },

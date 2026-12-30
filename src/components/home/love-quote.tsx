@@ -20,10 +20,10 @@ export function LoveQuote() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
 
-  const refresh = async () => {
+  const refresh = async (manual = false) => {
     setLoading(true);
     try {
-      const r = await api.aiLoveQuote(locale);
+      const r = await api.aiLoveQuote(locale, manual);
       setQuote(r.content);
       setSource(r.source);
     } catch {
@@ -55,7 +55,7 @@ export function LoveQuote() {
           )}
         </div>
         <button
-          onClick={refresh}
+          onClick={() => refresh(true)}
           disabled={loading}
           className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
           aria-label={t("home.refresh")}

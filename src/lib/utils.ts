@@ -1,3 +1,4 @@
+import { daysBetween, isDateOnly, localDate } from "./calendar";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -27,32 +28,27 @@ export function getDuration(from: Date, to: Date = new Date()): Duration {
   const totalSeconds = Math.floor(diffMs / 1000);
   const totalMinutes = Math.floor(totalSeconds / 60);
   const totalHours = Math.floor(totalMinutes / 60);
-  const totalDays = Math.floor(totalHours / 24);
+  const totalDays = Math.max(0, daysBetween(to, from));
 
-  let years = to.getFullYear() - from.getFullYear();
-  let months = to.getMonth() - from.getMonth();
-  let days = to.getDate() - from.getDate();
-
-  if (days < 0) {
-    months -= 1;
-    const prev = new Date(to.getFullYear(), to.getMonth(), 0);
-    days += prev.getDate();
-  }
-  while (days < 0) {
-    months -= 1;
-    const prev = new Date(to.getFullYear(), to.getMonth() + months + 1, 0);
-    days += prev.getDate();
-  }
-  if (months < 0) {
-    years -= 1;
-    months += 12;
-  }
+  const end = to < from ? from : to;
+  let span = (end.getFullYear() - from.getFullYear()) * 12 + end.getMonth() - from.getMonth();
+  const anchor = (months: number) => {
+    const d = new Date(from);
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    d.setDate(Math.min(from.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d;
+  };
+  if (anchor(span) > end) span--;
+  const years = Math.floor(span / 12);
+  const months = span % 12;
+  const days = daysBetween(end, anchor(span));
 
   return {
     years: Math.max(0, years),
     months: Math.max(0, months),
     days: Math.max(0, days),
-    hours: totalHours % 24,
+    hours: from.getHours() === 0 && from.getMinutes() === 0 && from.getSeconds() === 0 ? end.getHours() : totalHours % 24,
     minutes: totalMinutes % 60,
     seconds: totalSeconds % 60,
     totalDays,
@@ -63,7 +59,7 @@ export function getDuration(from: Date, to: Date = new Date()): Duration {
 }
 
 export function formatDate(d: Date | string, withTime = false) {
-  const date = typeof d === "string" ? new Date(d) : d;
+  const date = typeof d === "string" ? (isDateOnly(d) ? localDate(d) : new Date(d)) : d;
   const y = date.getFullYear();
   const m = pad(date.getMonth() + 1);
   const day = pad(date.getDate());

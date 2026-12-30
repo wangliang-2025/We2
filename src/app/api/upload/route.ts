@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     if (file.size > 20 * 1024 * 1024) throw new ApiError(413, "图片不能超过 20MB");
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    const result = await saveImage(buffer, me.coupleId);
+    const result = await saveImage(buffer, me.coupleId, form.get("original") === "true" ? me.id : undefined);
     return result;
   });
 }

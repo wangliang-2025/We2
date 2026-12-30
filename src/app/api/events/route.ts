@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { subscribe, publish, type RealtimeEvent } from "@/lib/event-bus";
+import { prisma } from "@/lib/db";
+import { subscribe, connect, type RealtimeEvent } from "@/lib/event-bus";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,38 +17,53 @@ export async function GET(req: NextRequest) {
   const coupleId = user.coupleId;
   const myId = user.id;
 
-  publish(coupleId, { type: "status", actorId: myId, payload: { online: true, userId: myId } });
+  let cleanup: () => void;
 
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
+      const { partnerOnline, disconnect } = connect(coupleId, myId);
       const safeEnqueue = (chunk: Uint8Array) => {
         if (closed) return;
-        try { controller.enqueue(chunk); } catch { closed = true; }
+        try { controller.enqueue(chunk); } catch { cleanup?.(); }
       };
 
       const send = (event: RealtimeEvent) => {
-        if (event.actorId && event.actorId === myId && event.type !== "ping") return;
+        if (event.type === "revoke") {
+          if (!event.actorId || event.actorId === myId) cleanup();
+          return;
+        }
+        if (event.payload?.notifyTo && event.payload.notifyTo !== myId) return;
+        if (event.actorId === myId && (event.type === "draw" || event.type === "status" && event.payload?.online !== undefined)) return;
         safeEnqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       };
 
       safeEnqueue(encoder.encode("retry: 5000\n\n"));
-      safeEnqueue(encoder.encode(`event: hello\ndata: ${JSON.stringify({ coupleId, ts: Date.now() })}\n\n`));
+      safeEnqueue(encoder.encode(`event: hello\ndata: ${JSON.stringify({ coupleId, partnerOnline, ts: Date.now() })}\n\n`));
 
       const unsubscribe = subscribe(coupleId, send);
 
-      const pingTimer = setInterval(() => {
+      const pingTimer = setInterval(async () => {
+        const current = await prisma.user.findUnique({
+          where: { id: myId }, select: { tokenVersion: true },
+        }).catch(() => null);
+        if (!current || current.tokenVersion !== user.tokenVersion) return cleanup();
         send({ type: "ping", ts: Date.now() });
       }, 25000);
 
-      req.signal.addEventListener("abort", () => {
+      cleanup = () => {
+        if (closed) return;
         closed = true;
         clearInterval(pingTimer);
         unsubscribe();
-        publish(coupleId, { type: "status", actorId: myId, payload: { online: false, userId: myId } });
+        disconnect();
+        req.signal.removeEventListener("abort", cleanup);
         try { controller.close(); } catch {}
-      });
+      };
+      req.signal.addEventListener("abort", cleanup);
+      if (req.signal.aborted) cleanup();
     },
+    cancel() { cleanup(); },
   });
 
   return new Response(stream, {

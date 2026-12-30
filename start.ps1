@@ -52,7 +52,7 @@ if (-not (Test-Path .env)) {
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $secret = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
     $envLines = @(
-        'DATABASE_URL="file:./dev.db"'
+        'DATABASE_URL="file:./local.db"'
         ('JWT_SECRET="' + $secret + '"')
         'UPLOAD_DIR="./uploads"'
         ''
@@ -86,32 +86,19 @@ if ($needInstall) {
     Write-Ok "Dependencies up to date"
 }
 
-# ===== 4. Prisma client =====
-if (-not (Test-Path "node_modules\.prisma\client")) {
-    Write-Step "Generating Prisma client..."
-    cmd /c "npx prisma generate 2>&1" | Out-Null
-    Write-Ok "Prisma client ready"
+# ===== 4-5. Regenerate client and apply pending migrations =====
+Write-Step "Checking Prisma client and database..."
+cmd /c "npx prisma generate"
+if ($LASTEXITCODE -ne 0) { Fail "Prisma client generation failed" }
+if (-not (Test-Path "prisma\local.db")) {
+    New-Item -Path "prisma\local.db" -ItemType File | Out-Null
 }
+cmd /c "npx prisma migrate deploy"
+if ($LASTEXITCODE -ne 0) { Fail "Database migration failed" }
 
-# ===== 5. Database migration =====
-if (-not (Test-Path "prisma\dev.db")) {
-    Write-Step "First run: initializing database..."
-    cmd /c "npx prisma migrate deploy 2>&1" | Out-Null
-    Write-Ok "Database ready"
-} else {
-    # Apply any pending migrations silently
-    cmd /c "npx prisma migrate deploy 2>&1" | Out-Null
-}
-
-# ===== 6. Free up port =====
-$conns = Get-NetTCPConnection -LocalPort $PORT -ErrorAction SilentlyContinue
-if ($conns) {
-    Write-Warn "Port $PORT is in use, releasing..."
-    $conns | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object {
-        try { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } catch {}
-    }
-    Start-Sleep 2
-    Write-Ok "Port released"
+# ===== 6. Leave other processes alone =====
+if (Get-NetTCPConnection -LocalPort $PORT -State Listen -ErrorAction SilentlyContinue) {
+    Fail "Port $PORT is already in use. Stop the existing service first."
 }
 
 # ===== 7. Auto-open browser when ready =====

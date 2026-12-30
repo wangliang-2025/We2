@@ -1,45 +1,33 @@
 "use client";
 
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
+import { SharedCalendar } from "@/components/calendar/shared-calendar";
 import { useI18n } from "@/i18n";
 import { store, type Anniversary } from "@/lib/storage";
-import { CalendarHeart, Plus, Trash2, X, Sparkles } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { CalendarDays, CalendarHeart, Plus, Pencil, Trash2, X, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
+import { nextOccurrence, daysBetween } from "@/lib/calendar";
 import { cn, formatDate } from "@/lib/utils";
 
 const presetEmojis = ["💝", "🎂", "💍", "🌹", "🎉", "💖", "🍰", "🎁", "✨", "🌟"];
 
-function nextOccurrence(a: Anniversary): Date {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const parts = a.date.split("-").map(Number);
-  const orig = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
-  if (isNaN(orig.getTime())) return today;
-  if (!a.repeat) return orig;
-  const next = new Date(today.getFullYear(), orig.getMonth(), orig.getDate());
-  if (isNaN(next.getTime()) || next.getTime() < today.getTime()) {
-    next.setFullYear(today.getFullYear() + 1);
-  }
-  if (isNaN(next.getTime())) return today;
-  return next;
-}
-
-function daysBetween(target: Date) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const t = new Date(target.getTime());
-  t.setHours(0, 0, 0, 0);
-  return Math.round((t.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
-
 export default function AnniversaryPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
   const [items, setItems] = useState<Anniversary[]>([]);
-  const [showNew, setShowNew] = useState(false);
+  const [draft, setDraft] = useState<Partial<Anniversary> | null>(null);
+  const [tab, setTab] = useState<"list" | "calendar">("list");
+  const [calendarDate, setCalendarDate] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "calendar") setTab("calendar");
+    const d = params.get("date");
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setCalendarDate(d);
     const refresh = () => setItems(store.anniversaries.list());
     refresh();
     window.addEventListener("ld:storage", refresh);
@@ -47,8 +35,8 @@ export default function AnniversaryPage() {
   }, []);
 
   const sorted = [...items]
-    .map((a) => ({ ...a, _next: nextOccurrence(a), _days: daysBetween(nextOccurrence(a)) }))
-    .sort((a, b) => a._next.getTime() - b._next.getTime());
+    .map(a => ({ ...a, _days: daysBetween(nextOccurrence(a)) }))
+    .sort((a, b) => Number(a._days < 0) - Number(b._days < 0) || Math.abs(a._days) - Math.abs(b._days));
 
   const remove = (id: string) => {
     if (confirm(t("anniversary.deleteConfirm"))) store.anniversaries.remove(id);
@@ -61,17 +49,46 @@ export default function AnniversaryPage() {
         subtitle={t("anniversary.subtitle")}
         icon={<CalendarHeart className="text-amber-500" size={24} />}
         actions={
-          <button onClick={() => setShowNew(true)} className="btn-macaron text-sm flex items-center gap-1.5">
-            <Plus size={16} /> {t("anniversary.add")}
-          </button>
+          tab === "list" ? (
+            <button onClick={() => setDraft({})} className="btn-macaron text-sm flex items-center gap-1.5">
+              <Plus size={16} /> {t("anniversary.add")}
+            </button>
+          ) : undefined
         }
       />
 
-      {items.length === 0 ? (
+      <div className="inline-flex gap-1.5 p-1 rounded-2xl glass-light">
+        <button
+          type="button"
+          onClick={() => setTab("list")}
+          className={cn(
+            "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
+            tab === "list" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
+          )}
+        >
+          <CalendarHeart size={13} />
+          {en ? "Anniversaries" : "纪念日"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("calendar")}
+          className={cn(
+            "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
+            tab === "calendar" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
+          )}
+        >
+          <CalendarDays size={13} />
+          {en ? "Shared Calendar" : "共同日历"}
+        </button>
+      </div>
+
+      {tab === "calendar" ? (
+        <SharedCalendar initialDate={calendarDate} />
+      ) : items.length === 0 ? (
         <GlassCard className="p-12 text-center">
           <CalendarHeart className="mx-auto opacity-40 mb-3" size={48} />
           <p className="text-sm opacity-70 mb-4">{t("anniversary.empty")}</p>
-          <PresetButtons />
+          <PresetButtons onChoose={setDraft} />
         </GlassCard>
       ) : (
         <div className="grid sm:grid-cols-2 gap-3">
@@ -83,7 +100,7 @@ export default function AnniversaryPage() {
                 key={a.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.04 }}
+                transition={{ delay: Math.min(i, 8) * 0.04 }}
               >
                 <GlassCard
                   variant="strong"
@@ -104,17 +121,22 @@ export default function AnniversaryPage() {
                   <div className="flex items-start justify-between mb-2 relative">
                     <div className="flex items-center gap-2">
                       <span className="text-2xl">{a.emoji || "🎂"}</span>
-                      <h3 className="font-bold text-lg">{a.name}</h3>
+                      <h3 className="font-bold text-lg break-all">{a.name}</h3>
                     </div>
-                    <button
+                    <div className="flex shrink-0">
+                    <button aria-label={t("common.edit")} onClick={() => setDraft(a)} className="opacity-50 hover:opacity-100 p-1">
+                      <Pencil size={14} />
+                    </button>
+                    <button aria-label={t("common.delete")}
                       onClick={() => remove(a.id)}
                       className="opacity-40 hover:opacity-100 hover:text-rose-500 transition-all p-1"
                     >
                       <Trash2 size={14} />
                     </button>
+                    </div>
                   </div>
                   <div className="text-xs opacity-60 mb-3 relative">
-                    {formatDate(a.date)} {a.repeat && "· 每年"}
+                    {formatDate(a.date)} {a.repeat && "· " + t("common.yearly")}
                   </div>
                   <div className="relative">
                     {isToday ? (
@@ -127,7 +149,7 @@ export default function AnniversaryPage() {
                         <span className="text-3xl font-bold text-gradient-warm tabular-nums">
                           {d}
                         </span>
-                        <span className="text-sm opacity-70">{t("anniversary.daysLeft", { n: d })}</span>
+                        <span className="text-sm opacity-70">{t("home.daysShort")}</span>
                       </div>
                     ) : (
                       <div className="text-sm opacity-70">{t("anniversary.passed", { n: -d })}</div>
@@ -140,19 +162,18 @@ export default function AnniversaryPage() {
         </div>
       )}
 
-      <AnimatePresence>
-        {showNew && <NewAnniversaryModal onClose={() => setShowNew(false)} />}
-      </AnimatePresence>
+      <ModalPresence>
+        {draft && <NewAnniversaryModal initial={draft} onClose={() => setDraft(null)} />}
+      </ModalPresence>
     </div>
   );
 }
 
-function PresetButtons() {
+function PresetButtons({ onChoose }: { onChoose: (draft: Partial<Anniversary>) => void }) {
   const { t } = useI18n();
-  const startDate = store.profile.get().startDate;
   const presets = [
     { name: t("anniversary.presetMet"), emoji: "🌟" },
-    { name: t("anniversary.presetTogether"), emoji: "💝" },
+    { name: t("anniversary.presetTogether"), emoji: "💝", date: store.profile.get().startDate },
     { name: t("anniversary.presetFirstDate"), emoji: "🌹" },
     { name: t("anniversary.presetBirthdayA"), emoji: "🎂" },
     { name: t("anniversary.presetBirthdayB"), emoji: "🎁" },
@@ -163,14 +184,7 @@ function PresetButtons() {
       {presets.map((p) => (
         <button
           key={p.name}
-          onClick={() => {
-            store.anniversaries.add({
-              name: p.name,
-              date: startDate || new Date().toISOString().slice(0, 10),
-              repeat: true,
-              emoji: p.emoji,
-            });
-          }}
+          onClick={() => onChoose(p)}
           className="btn-glass text-xs"
         >
           {p.emoji} {p.name}
@@ -180,26 +194,27 @@ function PresetButtons() {
   );
 }
 
-function NewAnniversaryModal({ onClose }: { onClose: () => void }) {
+function NewAnniversaryModal({ initial, onClose }: { initial: Partial<Anniversary>; onClose: () => void }) {
   const { t } = useI18n();
-  const [name, setName] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [repeat, setRepeat] = useState(true);
-  const [emoji, setEmoji] = useState("💝");
+  const [name, setName] = useState(initial.name ?? "");
+  const [date, setDate] = useState(initial.date ?? formatDate(new Date()));
+  const [repeat, setRepeat] = useState(initial.repeat ?? true);
+  const [emoji, setEmoji] = useState(initial.emoji || "💝");
 
-  const save = () => {
-    if (!name.trim()) return;
-    store.anniversaries.add({ name, date, repeat, emoji });
-    onClose();
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
+    if (!name.trim() || !date) return;
+    setSaving(true);
+    const data = { name: name.trim(), date, repeat, emoji };
+    const ok = await (initial.id ? store.anniversaries.update(initial.id, data) : store.anniversaries.add(data));
+    setSaving(false);
+    if (ok) onClose();
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%" }}
@@ -210,8 +225,8 @@ function NewAnniversaryModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-bold text-lg">{t("anniversary.add")}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <h2 className="font-bold text-lg">{initial.id ? t("common.edit") : t("anniversary.add")}</h2>
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
             <X size={20} />
           </button>
         </div>
@@ -254,15 +269,15 @@ function NewAnniversaryModal({ onClose }: { onClose: () => void }) {
             {t("anniversary.repeat")}
           </label>
           <div className="flex gap-2 justify-end pt-2">
-            <button onClick={onClose} className="btn-glass text-sm">
+            <button disabled={saving} onClick={onClose} className="btn-glass text-sm">
               {t("common.cancel")}
             </button>
-            <button onClick={save} className="btn-macaron text-sm">
+            <button onClick={save} disabled={saving || !name.trim() || !date} className="btn-macaron text-sm">
               {t("common.save")}
             </button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }

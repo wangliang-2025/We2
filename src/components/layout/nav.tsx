@@ -19,6 +19,7 @@ import {
   Sparkles,
   Heart,
   Languages,
+  Search,
   Megaphone,
   type LucideIcon,
 } from "lucide-react";
@@ -44,9 +45,10 @@ const items: Item[] = [
   { href: "/settings", icon: Settings, label: "nav.settings", key: "settings" },
 ];
 
-export function SideNav() {
+export function SideNav({ onSearch }: { onSearch: () => void }) {
   const pathname = usePathname();
   const { t, locale, setLocale } = useI18n();
+  const unread = useUnread(pathname);
 
   return (
     <aside className="hidden lg:flex fixed top-0 left-0 bottom-0 w-64 p-4 z-30 flex-col">
@@ -58,6 +60,15 @@ export function SideNav() {
           <div className="font-bold text-base truncate text-gradient-warm">{t("app.name")}</div>
           <div className="text-xs opacity-70 truncate">{t("app.tagline")}</div>
         </div>
+        <button
+          onClick={onSearch}
+          aria-label={t("common.search")}
+          title={`${t("common.search")} (⌘K / Ctrl+K)`}
+          className="p-1.5 ml-auto rounded-lg opacity-70 hover:opacity-100 hover:bg-white/40 inline-flex items-center gap-1 transition-all"
+        >
+          <Search size={16} />
+          <kbd className="text-[10px] opacity-65 font-sans">⌘K</kbd>
+        </button>
       </div>
 
       <nav className="glass glass-highlight rounded-3xl p-3 mt-4 flex-1 overflow-y-auto no-scrollbar">
@@ -81,6 +92,9 @@ export function SideNav() {
                   )}
                   <Icon size={18} strokeWidth={2.2} />
                   <span>{t(it.label)}</span>
+                  {it.key === "chat" && unread > 0 && (
+                    <span className="ml-auto rounded-full bg-rose-500 text-white text-xs px-1.5">{unread > 99 ? "99+" : unread}</span>
+                  )}
                 </Link>
               </li>
             );
@@ -121,17 +135,21 @@ const mobileItems = items.filter((i) =>
   ["home", "album", "diary", "chat", "complaint"].includes(i.key)
 );
 
-export function MobileNav() {
-  const pathname = usePathname();
-  const { t } = useI18n();
+function useUnread(pathname: string) {
   const [unread, setUnread] = useState(0);
-
   useEffect(() => {
-    const update = () => { setUnread(pathname === "/chat" ? 0 : store.unreadCount()); };
+    const update = () => setUnread(pathname === "/chat" ? 0 : store.unreadCount());
     update();
     window.addEventListener("ld:storage", update);
     return () => window.removeEventListener("ld:storage", update);
   }, [pathname]);
+  return unread;
+}
+
+export function MobileNav() {
+  const pathname = usePathname();
+  const { t } = useI18n();
+  const unread = useUnread(pathname);
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-2 pb-2 pt-1" style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}>
@@ -176,7 +194,7 @@ export function MoreNavMobile() {
   );
 
   return (
-    <div className="lg:hidden mb-4">
+    <div className="lg:hidden min-w-0 flex-1">
       <div className="glass glass-highlight rounded-3xl p-3 flex gap-2 overflow-x-auto no-scrollbar">
         {moreItems.map((it) => {
           const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));

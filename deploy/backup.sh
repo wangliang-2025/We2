@@ -1,40 +1,30 @@
 #!/usr/bin/env bash
-# 服务端备份脚本（备份 Caddy 数据 + Docker 配置）
-# 注意：用户的恋爱数据（照片/日记/聊天）存在浏览器 localStorage，需要在网页设置页里"导出数据"备份
-# 这个脚本只备份服务器配置和 SSL 证书
+# 我们的小屋 We2 · V1.3.5 统一整站备份、保留策略预览与监测入口
+# 默认自动识别 Docker Compose 或非 Docker 部署，生成带 COMPLETE 标记与 SHA-256 校验的批次。
+# 常用用法：
+#   bash deploy/backup.sh                    # 执行一次完整备份
+#   bash deploy/backup.sh --prune-preview    # 预览 GFS 分层保留策略（每日7/每周4/每月6）
+#   bash deploy/backup.sh --prune            # 按策略清理过期批次（永不删除最新组与 KEEP 手工组）
+#   bash deploy/backup.sh --monitor          # 检查超期、连续失败、媒体缺失与剩余空间（告警去重）
+#   bash deploy/backup.sh --install-cron     # 显式安装每日 03:00 定时任务（检测已有计划防重复）
+set -euo pipefail
+umask 077
 
-set -e
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$PROJECT_DIR"
 
-BACKUP_DIR="/var/backups/love-diary"
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="${BACKUP_DIR}/backup_${TIMESTAMP}.tar.gz"
+if [[ "${1:-}" == "--install-cron" ]]; then
+  BACKUP_DIR="${BACKUP_DIR:-/var/backups/love-diary}"
+  CRON_LINE="0 3 * * * cd \"$PROJECT_DIR\" && BACKUP_DIR=\"$BACKUP_DIR\" bash deploy/backup.sh >> \"$BACKUP_DIR/cron.log\" 2>&1"
+  EXISTING="$(crontab -l 2>/dev/null || true)"
+  if echo "$EXISTING" | grep -q "deploy/backup.sh"; then
+    echo "[OK] 已检测到现有 We2 备份计划，跳过重复安装。"
+    exit 0
+  fi
+  mkdir -p "$BACKUP_DIR"
+  (echo "$EXISTING"; echo "$CRON_LINE") | sed '/^$/d' | crontab -
+  echo "[OK] 已安装每日 03:00 整站备份定时任务。"
+  exit 0
+fi
 
-mkdir -p "${BACKUP_DIR}"
-
-cd "$(dirname "$0")/.."
-
-echo "[OK] 打包 Caddy 数据 + 配置..."
-tar -czf "${BACKUP_FILE}" \
-  --exclude='node_modules' \
-  --exclude='.next' \
-  --exclude='.git' \
-  Caddyfile \
-  docker-compose.yml \
-  .env 2>/dev/null || true
-
-# 备份 Docker 卷（caddy_data 含 SSL 证书）
-docker run --rm \
-  -v love-diary_caddy_data:/source:ro \
-  -v "${BACKUP_DIR}":/backup \
-  alpine tar -czf "/backup/caddy_data_${TIMESTAMP}.tar.gz" -C /source . 2>/dev/null || true
-
-# 只保留最近 14 天的备份
-find "${BACKUP_DIR}" -name "*.tar.gz" -mtime +14 -delete
-
-echo "[OK] 备份完成：${BACKUP_FILE}"
-ls -lh "${BACKUP_DIR}"
-
-echo ""
-echo "===== 重要提醒 ====="
-echo "用户的恋爱数据（照片/日记/吐槽/聊天）在浏览器本地，"
-echo "请提醒每个人定期在【设置】页【导出全部数据】下载备份。"
+exec node "$PROJECT_DIR/deploy/lib/backup-engine.mjs" --project-dir "$PROJECT_DIR" "$@"

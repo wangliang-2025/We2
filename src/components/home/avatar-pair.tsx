@@ -1,12 +1,14 @@
 "use client";
 
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+
 import { useEffect, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Profile } from "@/lib/storage";
 import { statusLibrary, getStatus, avatarOptions, type StatusItem } from "@/lib/status-library";
 import { Heart, Pencil, X, Check } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export function AvatarPair() {
@@ -71,7 +73,7 @@ export function AvatarPair() {
         )}
       </GlassCard>
 
-      <AnimatePresence>
+      <ModalPresence>
         {editing === "you" && (
           <StatusEditor
             who="you"
@@ -81,7 +83,7 @@ export function AvatarPair() {
             onClose={() => setEditing(null)}
           />
         )}
-      </AnimatePresence>
+      </ModalPresence>
     </>
   );
 }
@@ -180,23 +182,23 @@ function StatusEditor({
   const [avatar, setAvatar] = useState(currentAvatar || (who === "you" ? "🐰" : "🦁"));
   const [tab, setTab] = useState<"status" | "avatar">("status");
 
-  const save = () => {
-    store.profile.set({
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    const ok = await store.profile.set({
       yourStatus: statusId,
       yourStatusText: text.trim() || undefined,
       yourAvatar: avatar,
       yourStatusUpdatedAt: new Date().toISOString(),
     });
-    onClose();
+    setSaving(false);
+    if (ok) onClose();
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%", opacity: 0 }}
@@ -303,11 +305,11 @@ function StatusEditor({
           <button onClick={onClose} className="btn-glass text-sm">
             {t("common.cancel")}
           </button>
-          <button onClick={save} className="btn-macaron text-sm flex items-center gap-1.5">
+          <button onClick={save} disabled={saving} className="btn-macaron text-sm flex items-center gap-1.5">
             <Check size={14} /> {t("common.save")}
           </button>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }

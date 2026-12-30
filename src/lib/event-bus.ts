@@ -3,6 +3,7 @@
 
 export type RealtimeEvent = {
   type:
+    | "revoke"        // 仅服务器内部使用，断开过期用户的长连接
     | "sync"          // 通用：有变动，客户端刷新
     | "message"       // 新聊天消息
     | "complaint"     // 新吐槽
@@ -21,7 +22,32 @@ export type RealtimeEvent = {
 type Listener = (event: RealtimeEvent) => void;
 
 // coupleId → Set<listener>
-const channels = new Map<string, Set<Listener>>();
+const shared = globalThis as typeof globalThis & {
+  loveChannels?: Map<string, Set<Listener>>;
+  lovePresence?: Map<string, Map<string, number>>;
+};
+const channels = shared.loveChannels ??= new Map<string, Set<Listener>>();
+const presence = shared.lovePresence ??= new Map<string, Map<string, number>>();
+
+export function connect(coupleId: string, userId: string) {
+  const users = presence.get(coupleId) ?? new Map<string, number>();
+  presence.set(coupleId, users);
+  const previous = users.get(userId) ?? 0;
+  users.set(userId, previous + 1);
+  if (!previous) publish(coupleId, { type: "status", actorId: userId, payload: { online: true } });
+  return {
+    partnerOnline: users.size > 1,
+    disconnect() {
+      const remaining = (users.get(userId) ?? 1) - 1;
+      if (remaining) users.set(userId, remaining);
+      else {
+        users.delete(userId);
+        if (!users.size) presence.delete(coupleId);
+        publish(coupleId, { type: "status", actorId: userId, payload: { online: false } });
+      }
+    },
+  };
+}
 
 function getChannel(coupleId: string): Set<Listener> {
   let set = channels.get(coupleId);

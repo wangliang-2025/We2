@@ -1,6 +1,8 @@
+import { placeFields } from "@/lib/record-input";
+import { publish } from "@/lib/event-bus";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { apiHandler, requireUser, ApiError } from "@/lib/auth";
+import { apiHandler, requireUser } from "@/lib/auth";
 
 export async function GET() {
   return apiHandler(async () => {
@@ -13,16 +15,10 @@ export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const me = await requireUser();
     const body = await req.json();
-    if (!body.name) throw new ApiError(400, "地点名称必填");
-    return prisma.place.create({
-      data: {
-        coupleId: me.coupleId,
-        name: body.name,
-        type: body.type || "visited",
-        notes: body.notes || null,
-        visitDate: body.visitDate || null,
-        emoji: body.emoji || null,
-      },
+    const saved = await prisma.place.create({
+      data: { coupleId: me.coupleId, ...placeFields(body) },
     });
+    publish(me.coupleId, { type: "sync", actorId: me.id });
+    return saved;
   });
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
 import { GlassCard } from "@/components/ui/glass-card";
+import { localDate } from "@/lib/calendar";
 import { getDuration, pad } from "@/lib/utils";
 import { store } from "@/lib/storage";
 import { Heart } from "lucide-react";
@@ -31,7 +32,7 @@ export function TimeCounter() {
     );
   }
 
-  const start = new Date(startDate);
+  const start = localDate(startDate);
   const d = getDuration(start, now);
 
   const numbers = [

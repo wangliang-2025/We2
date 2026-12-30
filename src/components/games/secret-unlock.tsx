@@ -17,9 +17,17 @@ export function SecretUnlock() {
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    setSecret(store.profile.get().secret || "");
-    return () => timersRef.current.forEach(clearTimeout);
+    const timers = timersRef.current;
+    const refresh = () => setSecret(store.profile.get().secret?.trim() || "");
+    refresh();
+    window.addEventListener("ld:storage", refresh);
+    return () => {
+      window.removeEventListener("ld:storage", refresh);
+      timers.forEach(clearTimeout);
+    };
   }, []);
+
+  useEffect(() => { setUnlocked(false); }, [secret]);
 
   const tryUnlock = () => {
     if (!secret) return;
@@ -28,7 +36,7 @@ export function SecretUnlock() {
       burstHearts(timersRef.current);
     } else {
       setShake(true);
-      setTimeout(() => setShake(false), 500);
+      timersRef.current.push(setTimeout(() => setShake(false), 500));
     }
   };
 

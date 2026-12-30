@@ -276,6 +276,16 @@ body {
 }
 
 @layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (max-width: 768px) {
+    body {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      overscroll-behavior-y: contain;
+      overflow-x: hidden;
+    }
+  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -292,5 +302,23 @@ body {
   .heart-icon {
     color: #ff8fa3;
     filter: drop-shadow(0 0 8px rgba(255, 143, 163, 0.5));
+  }
+}
+
+/* 键盘焦点环（不影响鼠标点击视觉） */
+:focus-visible {
+  outline: 2px solid rgba(251, 113, 133, 0.72);
+  outline-offset: 2px;
+}
+
+/* 尊重系统减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

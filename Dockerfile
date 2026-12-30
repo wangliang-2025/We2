@@ -5,17 +5,17 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat openssl
 RUN npm config set registry https://registry.npmmirror.com
 
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json* .npmrc ./
 COPY prisma ./prisma
 RUN npm ci --no-audit --no-fund
 
 # ===== Stage 2: 构建应用 =====
 FROM node:22-alpine AS builder
 WORKDIR /app
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
@@ -24,11 +24,15 @@ ENV NODE_ENV=production
 RUN npx prisma generate
 RUN npm run build
 
+# 保留 Prisma CLI 的递归运行时依赖以执行 migrate deploy
+FROM deps AS runtime-deps
+RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+
 # ===== Stage 3: 运行时 =====
 FROM node:22-alpine AS runner
 WORKDIR /app
 
-RUN apk add --no-cache libc6-compat openssl curl
+RUN apk add --no-cache libc6-compat openssl curl sqlite
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -42,12 +46,8 @@ RUN addgroup --system --gid 1001 nodejs \
 
 # Prisma 二进制（运行时也需要 schema 用于 migrate deploy）
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+COPY --from=runtime-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma/client ./node_modules/@prisma/client
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma/engines ./node_modules/@prisma/engines
-
-# Standalone 应用
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
@@ -57,12 +57,13 @@ COPY --chown=nextjs:nodejs <<EOF /app/entrypoint.sh
 #!/bin/sh
 set -e
 mkdir -p /data/uploads
+touch /data/db.sqlite
 echo "[OK] running prisma migrate deploy..."
 node node_modules/prisma/build/index.js migrate deploy
 echo "[OK] starting Next.js..."
 exec node server.js
 EOF
-RUN chmod +x /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh && mkdir -p /data/uploads && chown -R nextjs:nodejs /data
 
 # 数据卷（数据库 + 图片）
 VOLUME /data

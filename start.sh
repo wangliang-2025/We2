@@ -37,7 +37,7 @@ if [ ! -f .env ]; then
   step "首次启动：生成 .env 配置..."
   SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
   cat > .env <<EOF
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="file:./local.db"
 JWT_SECRET="$SECRET"
 UPLOAD_DIR="./uploads"
 
@@ -59,29 +59,17 @@ else
   ok "依赖已就绪"
 fi
 
-# 4. Prisma Client
-if [ ! -d node_modules/.prisma/client ]; then
-  step "生成 Prisma Client..."
-  npx prisma generate >/dev/null 2>&1
-  ok "Prisma Client 生成完成"
-fi
+# 4-5. 更新客户端并应用未执行的迁移
+step "检查 Prisma Client 和数据库..."
+npx prisma generate
+if [ ! -e prisma/local.db ]; then touch prisma/local.db; fi
+npx prisma migrate deploy
+ok "数据库已就绪"
 
-# 5. 数据库
-if [ ! -f prisma/dev.db ]; then
-  step "首次启动：初始化数据库..."
-  npx prisma migrate deploy >/dev/null 2>&1
-  ok "数据库已就绪"
-else
-  npx prisma migrate deploy >/dev/null 2>&1 || true
-fi
-
-# 6. 释放端口
-PIDS=$(lsof -ti tcp:$PORT 2>/dev/null || true)
-if [ -n "$PIDS" ]; then
-  warn "端口 $PORT 已被占用，正在释放..."
-  echo "$PIDS" | xargs kill -9 2>/dev/null || true
-  sleep 2
-  ok "端口已释放"
+# 6. 不终止其他程序
+if lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
+  err "端口 $PORT 已占用，请先关闭对应服务"
+  exit 1
 fi
 
 # 7. 后台等服务起来后开浏览器

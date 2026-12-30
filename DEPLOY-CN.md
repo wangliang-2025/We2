@@ -199,16 +199,7 @@ sudo ufw enable
 
 ## 备份与恢复
 
-```bash
-# 备份数据库和上传文件
-tar -czf love-backup-$(date +%Y%m%d).tar.gz /opt/love-diary/love-data
-
-# 恢复
-tar -xzf love-backup-20240101.tar.gz -C /opt/love-diary/
-
-# 自动备份（crontab）
-0 3 * * * tar -czf /backup/love-$(date +\%Y\%m\%d).tar.gz /opt/love-diary/love-data
-```
+在项目根目录执行 `bash deploy/backup.sh`。脚本从当前 Compose 容器备份 SQLite 快照、图片、配置和证书。恢复步骤参见 [部署指南](./DEPLOY.md#备份数据库--图片)。
 
 ---
 
@@ -267,19 +258,16 @@ A: 香港服务器 Let's Encrypt/ZeroSSL 都可正常访问。常见失败原因
 2. 防火墙未开放 80 端口（Caddy 需要 80 端口做 HTTP-01 验证）
 3. 域名使用了 Cloudflare CDN（橙色云朵），需关闭代理或改用 DNS 挑战
 
-**Q: 数据存储在哪里？**
-A: Docker volume `love-data` 存储在 `/var/lib/docker/volumes/` 下。备份建议：
+**Q: 数据存储在哪里？如何安全备份与迁移到新服务器？**
+A: Docker 持久化卷挂载在 Web 容器 `/data` 目录。**请勿在活跃写入期间直接 `tar` 卷目录或硬写 `_data/` 覆盖运行中数据库**，统一使用 V1.3.5 在线快照与空环境恢复演练入口：
 ```bash
-# 备份到 /opt/backup
-docker run --rm -v love-data:/data -v /opt/backup:/backup alpine tar czf /backup/love-$(date +%Y%m%d).tar.gz -C /data .
-```
+# 执行带 COMPLETE 标记与 SHA-256 校验的整站备份
+bash deploy/backup.sh
 
-**Q: 如何迁移到新服务器？**
-```bash
-# 旧服务器
-docker run --rm -v love-data:/data -v $(pwd):/backup alpine tar czf /backup/love-backup.tar.gz -C /data .
+# 预览分层保留策略（每日 7 / 每周 4 / 每月 6）
+bash deploy/backup.sh --prune-preview
 
-# 新服务器（部署后恢复）
-tar xzf love-backup.tar.gz -C /var/lib/docker/volumes/love-data/_data/
-docker compose restart
+# 在新环境恢复到全新空目录并做完整性与外键校验
+bash deploy/restore-drill.sh /var/backups/love-diary/batch-<id> /tmp/we2-drill-empty
 ```
+完整步骤、加密异地复制与监测告警说明见 [部署指南](./DEPLOY.md#备份数据库--图片v135)。

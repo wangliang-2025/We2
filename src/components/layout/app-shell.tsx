@@ -1,47 +1,83 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SideNav, MobileNav, MoreNavMobile } from "@/components/layout/nav";
+import { useI18n } from "@/i18n";
 import { SearchModal } from "@/components/search-modal";
-import { Search } from "lucide-react";
-import { AnimatePresence } from "framer-motion";
+import { ArrowUp, Search } from "lucide-react";
+import { ModalPresence } from "@/components/ui/modal-layer";
 
-const PUBLIC_PATHS = ["/login", "/register", "/join"];
+const PUBLIC_PATHS = ["/login", "/register", "/join", "/offline"];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { t, locale, setLocale } = useI18n();
   const pathname = usePathname();
   const isPublic = PUBLIC_PATHS.includes(pathname);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    if (isPublic) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(prev => !prev);
+      }
+    };
+    const onScroll = () => setShowTop(window.scrollY > 480);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [isPublic]);
 
   if (isPublic) {
     return (
-      <main className="min-h-dvh grid place-items-center p-4">{children}</main>
+      <main className="min-h-dvh grid place-items-center px-4 pb-4 pt-16">
+        <button className="btn-glass text-xs absolute right-4 top-4" onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
+          {locale === "zh" ? "English" : "中文"}
+        </button>
+        {children}
+      </main>
     );
   }
 
   return (
     <>
-      <SideNav />
+      <SideNav onSearch={() => setSearchOpen(true)} />
       <main className="lg:pl-64 min-h-dvh">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">
           <div className="flex items-center gap-2 mb-3 lg:hidden">
             <MoreNavMobile />
             <button
+              aria-label={t("common.search")}
               onClick={() => setSearchOpen(true)}
               className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0 hover:bg-white/40 transition-colors"
             >
               <Search size={16} className="opacity-70" />
             </button>
           </div>
-          <div className="hidden lg:block">{children}</div>
-          <div className="lg:hidden">{children}</div>
+          {children}
         </div>
       </main>
       <MobileNav />
-      <AnimatePresence>
+      {showTop && (
+        <button
+          type="button"
+          aria-label={locale === "en" ? "Back to top" : "返回顶部"}
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="fixed right-4 bottom-24 lg:bottom-6 z-40 w-10 h-10 rounded-full glass-strong glass-highlight grid place-items-center shadow-glow hover:scale-105 transition-transform"
+        >
+          <ArrowUp size={16} />
+        </button>
+      )}
+      <ModalPresence>
         {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
-      </AnimatePresence>
+      </ModalPresence>
     </>
   );
 }

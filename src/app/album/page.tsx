@@ -1,25 +1,40 @@
 "use client";
 
+import { useSearchParams, useRouter } from "next/navigation";
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+import { CommentPanel } from "@/components/interactions/comment-panel";
+
 import { useEffect, useState, useRef } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useToast } from "@/components/toast-provider";
 import { store, type Photo } from "@/lib/storage";
-import { api } from "@/lib/api-client";
+import { api, request } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { Image as ImageIcon, Upload, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart } from "lucide-react";
+import { motion } from "framer-motion";
 
 type View = "grid" | "waterfall" | "polaroid" | "timeline";
 
 export default function AlbumPage() {
-  const { t } = useI18n();
+  const entry = useSearchParams().get("entry");
+  const router = useRouter();
+  const { t, locale } = useI18n();
+  const { toast } = useToast();
+  const en = locale === "en";
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [view, setView] = useState<View>("grid");
   const [preview, setPreview] = useState<Photo | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
-  const [albumFilter, setAlbumFilter] = useState<string>("all");
+  const [albumFilter, setAlbumFilter] = useState<string | null>(null);
+  const [original, setOriginal] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [group, setGroup] = useState<Photo[]>([]);
+  const [limit, setLimit] = useState(60);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [newAlbumName, setNewAlbumName] = useState("");
 
   useEffect(() => {
@@ -29,11 +44,55 @@ export default function AlbumPage() {
     return () => window.removeEventListener("ld:storage", refresh);
   }, []);
 
-  const albums = Array.from(new Set(photos.map((p) => p.album || "默认相册").filter(Boolean)));
-  const filteredPhotos = albumFilter === "all" ? photos : photos.filter((p) => (p.album || "默认相册") === albumFilter);
+  useEffect(() => {
+    if (!entry) return;
+    let active = true;
+    request<Photo[]>("/api/photos?id=" + encodeURIComponent(entry)).then(([photo]) => {
+      if (!active) return;
+      if (!photo) throw new Error();
+      setAlbumFilter(null);
+      setPreview(photo);
+    }).catch(() => {
+      if (active) window.dispatchEvent(new CustomEvent("ld:error", { detail: { message: t("common.unavailable") } }));
+    }).finally(() => { if (active) router.replace("/album", { scroll: false }); });
+    return () => { active = false; };
+  }, [entry, router, t]);
+
+  useEffect(() => {
+    if (!albumFilter) { setGroup([]); setFailed(false); setPending(false); return; }
+    let active = true;
+    const load = async () => {
+      setPending(true);
+      setFailed(false);
+      const items: Photo[] = [];
+      while (items.length < limit && active) {
+        const last = items.at(-1);
+        const batch = await api.listPhotos(last?.id, albumFilter, last?.createdAt);
+        items.push(...batch);
+        if (batch.length < 60) break;
+      }
+      if (active) setGroup(items);
+    };
+    load().catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setPending(false); });
+    return () => { active = false; };
+  }, [albumFilter, photos, limit, retry]);
+
+  const groups = store.photos.albums();
+  const albums = Array.from(new Set([...groups, ...photos].map(p => p.album || "默认相册")));
+  if (albumFilter && !albums.includes(albumFilter)) albums.push(albumFilter);
+  const filteredPhotos = !albumFilter ? photos : group.filter(p => (p.album || "默认相册") === albumFilter);
+  const total = !albumFilter ? store.photos.count() : groups.reduce((n, group) =>
+    (group.album || "默认相册") === albumFilter ? n + group._count : n, 0);
+  const loadMore = async () => {
+    if (albumFilter) { setLimit(n => n + 60); return; }
+    setPending(true);
+    await store.photos.more();
+    setPending(false);
+  };
 
   const createAlbum = () => {
     if (!newAlbumName.trim()) return;
+    setLimit(60);
     setAlbumFilter(newAlbumName.trim());
     setNewAlbumName("");
   };
@@ -45,25 +104,25 @@ export default function AlbumPage() {
     setUploading((prev) => prev + list.length);
     for (const file of list) {
       try {
-        const result = await api.uploadImage(file);
-        store.photos.add({
+        const result = await api.uploadImage(file, original);
+        await store.photos.add({
+          album: albumFilter && albumFilter !== "默认相册" ? albumFilter : undefined,
           url: result.url,
           thumbnail: result.thumbnail,
           caption: "",
         });
+        toast("success", en ? "Photo uploaded" : "照片已上传");
       } catch (err) {
-        alert(`上传失败：${err instanceof Error ? err.message : err}`);
+        toast("error", `${en ? "Upload failed: " : "上传失败："}${err instanceof Error ? err.message : err}`);
       } finally {
         setUploading((n) => Math.max(0, n - 1));
       }
     }
   };
 
-  const remove = (id: string) => {
-    if (confirm(t("album.deleteConfirm"))) {
-      store.photos.remove(id);
-      setPreview(null);
-    }
+  const currentIndex = filteredPhotos.findIndex(photo => photo.id === preview?.id);
+  const remove = async (id: string) => {
+    if (confirm(t("album.deleteConfirm")) && await store.photos.remove(id)) setPreview(null);
   };
 
   return (
@@ -80,7 +139,7 @@ export default function AlbumPage() {
           >
             {uploading > 0 ? (
               <>
-                <Loader2 size={16} className="animate-spin" /> {uploading} 张上传中
+                <Loader2 size={16} className="animate-spin" /> {uploading} {en ? "uploading" : "张上传中"}
               </>
             ) : (
               <>
@@ -103,33 +162,39 @@ export default function AlbumPage() {
         }}
       />
 
-      <ViewSwitcher value={view} onChange={setView} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ViewSwitcher value={view} onChange={setView} />
+        <label className="flex gap-2 items-center text-xs opacity-80">
+          <input type="checkbox" className="accent-rose-400" checked={original} onChange={e => setOriginal(e.target.checked)} />
+          {en ? "Keep originals for my ZIP" : "额外保存原图供本人导出"}
+        </label>
+      </div>
+      {original && <p className="text-xs opacity-70">{en ? "Original files may contain location data and use extra storage." : "原图可能含拍摄位置等信息，会占用额外空间。仅对本次勾选后的新上传生效。"}</p>}
 
-      {albums.length > 0 && (
         <div className="flex gap-2 overflow-x-auto no-scrollbar items-center">
           <button
-            onClick={() => setAlbumFilter("all")}
+            onClick={() => setAlbumFilter(null)}
             className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
-              albumFilter === "all" ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
+              albumFilter === null ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
           >
-            <FolderOpen size={12} className="inline mr-1" />全部
+            <FolderOpen size={12} className="inline mr-1" />{t("common.all")}
           </button>
           {albums.map((a) => (
             <button
               key={a}
-              onClick={() => setAlbumFilter(a)}
+              onClick={() => { setLimit(60); setAlbumFilter(a); }}
               className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
                 albumFilter === a ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
             >
-              {a}
+              {en && a === "默认相册" ? "Default" : a}
             </button>
           ))}
           <div className="flex items-center gap-1 flex-shrink-0">
             <input
               value={newAlbumName}
               onChange={(e) => setNewAlbumName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && createAlbum()}
-              placeholder="新相册"
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && createAlbum()}
+              placeholder={en ? "New album" : "新相册"}
               className="bg-white/30 dark:bg-white/10 rounded-xl px-2 py-1.5 text-xs w-20"
             />
             <button onClick={createAlbum} className="p-1.5 rounded-xl glass-light glass-highlight hover:bg-white/60">
@@ -137,9 +202,9 @@ export default function AlbumPage() {
             </button>
           </div>
         </div>
-      )}
 
-      {filteredPhotos.length === 0 ? (
+      {failed ? <button className="btn-glass text-sm" onClick={() => setRetry(n => n + 1)}>{en ? "Retry" : "加载失败，点击重试"}</button>
+        : pending && !filteredPhotos.length ? <p>{t("common.loading")}</p> : filteredPhotos.length === 0 ? (
         <EmptyDrop onFiles={handleFiles} />
       ) : view === "grid" ? (
         <GridView photos={filteredPhotos} onPreview={setPreview} />
@@ -151,9 +216,15 @@ export default function AlbumPage() {
         <TimelineView photos={filteredPhotos} onPreview={setPreview} />
       )}
 
-      <AnimatePresence>
-        {preview && <Lightbox photo={preview} onClose={() => setPreview(null)} onDelete={() => remove(preview.id)} />}
-      </AnimatePresence>
+      {!failed && filteredPhotos.length < total && <button className="btn-glass w-full text-sm" disabled={pending} onClick={loadMore}>
+        {t(pending ? "common.loading" : "common.loadMore")} · {filteredPhotos.length} / {total}
+      </button>}
+      <ModalPresence>
+        {preview && <Lightbox key={preview.id} photo={preview}
+          previous={currentIndex > 0 ? () => setPreview(filteredPhotos[currentIndex - 1]) : undefined}
+          next={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1 ? () => setPreview(filteredPhotos[currentIndex + 1]) : undefined}
+          onClose={() => setPreview(null)} onDelete={() => remove(preview.id)} />}
+      </ModalPresence>
     </div>
   );
 }
@@ -170,7 +241,7 @@ function ViewSwitcher({ value, onChange }: { value: View; onChange: (v: View) =>
     <div className="glass glass-highlight rounded-2xl p-1.5 inline-flex gap-1">
       {opts.map((o) => (
         <button
-          key={o.v}
+          key={o.v} aria-label={o.label} aria-pressed={value === o.v}
           onClick={() => onChange(o.v)}
           className={cn(
             "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all",
@@ -207,7 +278,7 @@ function EmptyDrop({ onFiles }: { onFiles: (f: FileList | null) => void }) {
         over ? "border-rose-400 scale-[1.01]" : "border-white/40"
       )}
     >
-      <input type="file" accept="image/*" multiple hidden onChange={(e) => onFiles(e.target.files)} />
+      <input type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
       <Upload className="mx-auto opacity-50 mb-3" size={48} />
       <p className="text-sm font-medium opacity-80">{t("album.uploadHint")}</p>
       <p className="text-xs opacity-50 mt-1">{t("album.empty")}</p>
@@ -223,12 +294,12 @@ function GridView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: Photo
           key={p.id}
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: i * 0.03 }}
+          transition={{ delay: Math.min(i, 8) * 0.03 }}
           onClick={() => onPreview(p)}
           className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight relative group hover:scale-[1.03] transition-transform"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={p.thumbnail || p.url} alt="" className="w-full h-full object-cover" />
+          <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-full object-cover" />
           {p.caption && (
             <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity line-clamp-2 text-left">
               {p.caption}
@@ -250,7 +321,7 @@ function WaterfallView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: 
           className="block w-full break-inside-avoid rounded-2xl overflow-hidden glass-light glass-highlight group hover:scale-[1.02] transition-transform"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={p.thumbnail || p.url} alt="" className="w-full h-auto block" />
+          <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-auto block" />
           {p.caption && (
             <div className="p-2 text-[11px] text-left opacity-80 line-clamp-2">{p.caption}</div>
           )}
@@ -273,7 +344,7 @@ function PolaroidView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
             className="bg-white dark:bg-zinc-100 p-2 pb-12 shadow-glass-lg hover:scale-105 hover:!rotate-0 transition-all relative"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.thumbnail || p.url} alt="" className="w-full aspect-square object-cover" />
+            <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full aspect-square object-cover" />
             <div className="absolute bottom-2 left-2 right-2 text-center font-hand text-zinc-700 text-sm truncate">
               {p.caption || formatDate(p.createdAt)}
             </div>
@@ -304,7 +375,7 @@ function TimelineView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
                 className="aspect-square rounded-xl overflow-hidden hover:scale-105 transition-transform"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.thumbnail || p.url} alt="" className="w-full h-full object-cover" />
+                <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -317,50 +388,116 @@ function TimelineView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
 function Lightbox({
   photo,
   onClose,
-  onDelete,
+  onDelete, previous, next,
 }: {
+  previous?: () => void;
+  next?: () => void;
   photo: Photo;
   onClose: () => void;
-  onDelete: () => void;
+  onDelete: () => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [caption, setCaption] = useState(photo.caption || "");
   const [location, setLocation] = useState(photo.location || "");
   const [album, setAlbum] = useState(photo.album || "");
+  const en = locale === "en";
+  const [likeState, setLikeState] = useState<{ count: number; likedByMe: boolean; likedByPartner: boolean }>({
+    count: 0,
+    likedByMe: false,
+    likedByPartner: false,
+  });
+  const [likeBusy, setLikeBusy] = useState(false);
 
-  const save = () => {
-    if (caption.trim() || location.trim() || album.trim()) {
-      store.photos.update(photo.id, { caption: caption.trim(), location: location.trim(), album: album.trim() || undefined });
+  useEffect(() => {
+    let active = true;
+    request<{ count: number; likedByMe: boolean; likedByPartner: boolean }>(`/api/photos/${photo.id}/like`)
+      .then(s => { if (active) setLikeState(s); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [photo.id]);
+
+  const toggleLike = async () => {
+    if (likeBusy) return;
+    const prev = likeState;
+    const nextLiked = !prev.likedByMe;
+    setLikeBusy(true);
+    setLikeState({
+      ...prev,
+      likedByMe: nextLiked,
+      count: Math.max(0, prev.count + (nextLiked ? 1 : -1)),
+    });
+    try {
+      const confirmed = await request<{ count: number; likedByMe: boolean; likedByPartner: boolean }>(
+        `/api/photos/${photo.id}/like`,
+        { method: "PUT", body: JSON.stringify({ liked: nextLiked }) }
+      );
+      setLikeState(confirmed);
+    } catch {
+      setLikeState(prev);
+    } finally {
+      setLikeBusy(false);
     }
-    onClose();
+  };
+
+  const [saving, setSaving] = useState(false);
+  const touch = useRef<{ x: number; y: number }>();
+  const dirty = caption !== (photo.caption ?? "") || location !== (photo.location ?? "") || album !== (photo.album ?? "");
+  const move = (action?: () => void) => {
+    if (action && !saving && (!dirty || confirm(t("common.discard")))) action();
+  };
+  const save = async () => {
+    if (saving) return;
+    if (!dirty) return onClose();
+    setSaving(true);
+    const ok = await store.photos.update(photo.id, { caption: caption.trim(), location: location.trim(), album: album.trim() });
+    setSaving(false);
+    if (ok) onClose();
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={() => move(onClose)} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4"
-      onClick={onClose}
     >
       <motion.div
+        onKeyDown={e => {
+          if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+          if (e.key === "ArrowLeft") move(previous);
+          if (e.key === "ArrowRight") move(next);
+        }}
+        tabIndex={-1} data-initial-focus=""
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         transition={{ type: "spring", duration: 0.4 }}
-        className="glass-strong glass-highlight rounded-3xl p-4 max-w-3xl w-full max-h-[90vh] overflow-y-auto"
+        className="glass-strong glass-highlight rounded-3xl p-4 max-w-3xl w-full outline-none max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-end mb-2">
-          <button
-            onClick={() => { save(); }}
+        <div className="flex items-center gap-1 mb-2">
+          {(previous || next) && <>
+            <button disabled={!previous || saving} aria-label={t("common.previousPhoto")} onClick={() => move(previous)} className="p-2 rounded-full hover:bg-white/40 disabled:opacity-30"><ChevronLeft size={18} /></button>
+            <button disabled={!next || saving} aria-label={t("common.nextPhoto")} onClick={() => move(next)} className="p-2 rounded-full hover:bg-white/40 disabled:opacity-30"><ChevronRight size={18} /></button>
+          </>}
+          <div className="flex-1" />
+          <button aria-label={t("common.close")} disabled={saving}
+            onClick={() => move(onClose)}
             className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <X size={20} />
           </button>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.url} alt="" className="w-full max-h-[60vh] object-contain rounded-2xl mb-4" />
+        <img src={photo.url} alt={photo.caption ?? ""}
+          onTouchStart={e => {
+            const p = e.touches[0];
+            touch.current = e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : undefined;
+          }}
+          onTouchEnd={e => {
+            if (!touch.current || e.touches.length) return;
+            const dx = e.changedTouches[0].clientX - touch.current.x;
+            const dy = e.changedTouches[0].clientY - touch.current.y;
+            touch.current = undefined;
+            if (Math.abs(dx) > Math.max(60, Math.abs(dy) * 2)) move(dx > 0 ? previous : next);
+          }} className="w-full max-h-[60vh] object-contain rounded-2xl mb-4" />
         <div className="space-y-3">
           <textarea
             value={caption}
@@ -388,25 +525,42 @@ function Lightbox({
                 <input
                   value={album}
                   onChange={(e) => setAlbum(e.target.value)}
-                  placeholder="相册名称（如：第一次旅行）"
+                  placeholder={locale === "en" ? "Album name" : "相册名称（如：第一次旅行）"}
                   className="input-glass pl-9"
                 />
               </div>
-          <div className="text-xs opacity-60">{formatDate(photo.createdAt, true)}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs opacity-60">{formatDate(photo.createdAt, true)}</div>
+            <button
+              type="button"
+              disabled={likeBusy}
+              onClick={() => void toggleLike()}
+              aria-pressed={likeState.likedByMe}
+              className={cn(
+                "btn-glass text-xs px-3 py-1.5 inline-flex items-center gap-1.5",
+                likeState.likedByMe && "text-rose-500 border-rose-300/60"
+              )}
+            >
+              <Heart size={13} fill={likeState.likedByMe ? "currentColor" : "none"} />
+              <span className="tabular-nums">{likeState.count}</span>
+              {likeState.likedByPartner && <span className="text-[10px] opacity-75">{en ? "Partner liked" : "TA 也赞了"}</span>}
+            </button>
+          </div>
+          <CommentPanel targetType="photo" targetId={photo.id} />
           <div className="flex gap-2 justify-between">
             <button
-              onClick={onDelete}
+              disabled={saving} onClick={async () => { setSaving(true); await onDelete(); setSaving(false); }}
               className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium text-rose-500 hover:bg-rose-100/60 dark:hover:bg-rose-900/30 transition-colors"
             >
               <Trash2 size={14} /> {t("album.delete")}
             </button>
-            <button onClick={save} className="btn-macaron text-sm">
+            <button onClick={save} disabled={saving} className="btn-macaron text-sm">
               {t("common.save")}
             </button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }
 

@@ -1,12 +1,14 @@
 "use client";
 
+import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
+
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Place } from "@/lib/storage";
-import { MapPinned, Plus, Trash2, X, MapPin, Heart } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { MapPinned, Plus, Pencil, Trash2, X, MapPin, Heart } from "lucide-react";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { MapView } from "@/components/map-view";
 
@@ -15,7 +17,8 @@ const placeEmojis = ["📍", "🏔️", "🏖️", "🏛️", "🌃", "🎡", "�
 export default function MapPage() {
   const { t } = useI18n();
   const [places, setPlaces] = useState<Place[]>([]);
-  const [showNew, setShowNew] = useState(false);
+  const [pinning, setPinning] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Place | null | undefined>();
   const [tab, setTab] = useState<"visited" | "wishlist">("visited");
 
   useEffect(() => {
@@ -36,7 +39,7 @@ export default function MapPage() {
         subtitle={t("map.subtitle")}
         icon={<MapPinned className="text-emerald-500" size={24} />}
         actions={
-          <button onClick={() => setShowNew(true)} className="btn-macaron text-sm flex items-center gap-1.5">
+          <button onClick={() => setDraft(null)} className="btn-macaron text-sm flex items-center gap-1.5">
             <Plus size={16} /> {t("map.add")}
           </button>
         }
@@ -61,7 +64,15 @@ export default function MapPage() {
         </GlassCard>
       </div>
 
-      <MapView places={places} />
+      <div id="place-map" className="space-y-2 scroll-mt-6">
+        {pinning && <div className="glass rounded-2xl px-4 py-2 text-sm flex items-center justify-between">
+          {t("map.pick")} · {places.find(p => p.id === pinning)?.name}
+          <button className="btn-glass text-xs" onClick={() => setPinning(null)}>{t("common.cancel")}</button>
+        </div>}
+        <MapView places={places} onPin={pinning ? async (lat, lng) => {
+          if (await store.places.update(pinning, { latitude: lat, longitude: lng })) setPinning(null);
+        } : undefined} />
+      </div>
 
       <div className="glass glass-highlight rounded-2xl p-1.5 inline-flex gap-1">
         <button
@@ -100,7 +111,7 @@ export default function MapPage() {
               key={p.id}
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: i * 0.04 }}
+              transition={{ delay: Math.min(i, 8) * 0.04 }}
             >
               <GlassCard
                 variant="strong"
@@ -111,16 +122,28 @@ export default function MapPage() {
                     : "from-rose-100/40 to-pink-100/40 dark:from-rose-900/20 dark:to-pink-900/20"
                 )}
               >
-                <button
-                  onClick={() => store.places.remove(p.id)}
-                  className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"
+                <button aria-label={t("common.edit")} onClick={() => setDraft(p)} className="absolute top-3 right-10 opacity-60 hover:opacity-100 p-1">
+                  <Pencil size={14} />
+                </button>
+                <button aria-label={t("common.delete")}
+                  onClick={async () => {
+                    if (!confirm(t("common.deleteConfirm"))) return;
+                    if (await store.places.remove(p.id) && pinning === p.id) setPinning(null);
+                  }}
+                  className="absolute top-3 right-3 opacity-60 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"
                 >
                   <Trash2 size={14} />
                 </button>
                 <div className="flex items-start gap-3">
                   <div className="text-3xl">{p.emoji || (p.type === "visited" ? "📍" : "💖")}</div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-bold">{p.name}</h3>
+                    <h3 className="font-bold pr-12 break-words">{p.name}</h3>
+                    <button className="text-xs opacity-70 mt-2 inline-flex items-center gap-1" onClick={() => {
+                      setPinning(p.id);
+                      document.getElementById("place-map")?.scrollIntoView({ behavior: "smooth" });
+                    }}>
+                      <MapPin size={12} /> {t(p.latitude == null ? "map.pin" : "map.repin")}
+                    </button>
                     {p.visitDate && (
                       <p className="text-xs opacity-60 mt-0.5">{p.visitDate}</p>
                     )}
@@ -135,44 +158,45 @@ export default function MapPage() {
         </div>
       )}
 
-      <AnimatePresence>{showNew && <NewPlaceModal onClose={() => setShowNew(false)} />}</AnimatePresence>
+      <ModalPresence>{draft !== undefined && <NewPlaceModal initial={draft} initialType={tab} onSaved={setTab} onClose={() => setDraft(undefined)} />}</ModalPresence>
     </div>
   );
 }
 
-function NewPlaceModal({ onClose }: { onClose: () => void }) {
+function NewPlaceModal({ initial, initialType, onSaved, onClose }: { initial: Place | null; initialType: Place["type"]; onSaved: (type: Place["type"]) => void; onClose: () => void }) {
   const { t } = useI18n();
-  const [name, setName] = useState("");
-  const [type, setType] = useState<"visited" | "wishlist">("visited");
-  const [notes, setNotes] = useState("");
-  const [visitDate, setVisitDate] = useState("");
-  const [emoji, setEmoji] = useState("📍");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [type, setType] = useState(initial?.type ?? initialType);
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [visitDate, setVisitDate] = useState(initial?.visitDate ?? "");
+  const [emoji, setEmoji] = useState(initial?.emoji || "📍");
 
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
     if (!name.trim()) return;
-    store.places.add({ name, type, notes, visitDate, emoji });
-    onClose();
+    setSaving(true);
+    const data = { name: name.trim(), type, notes, visitDate, emoji };
+    const ok = await (initial ? store.places.update(initial.id, data) : store.places.add(data));
+    setSaving(false);
+    if (ok) { onSaved(type); onClose(); }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+    <ModalLayer onClose={onClose} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
     >
       <motion.div
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
         transition={{ type: "spring", duration: 0.4 }}
-        className="glass-strong glass-highlight rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full"
+        className="glass-strong glass-highlight rounded-t-3xl sm:rounded-3xl p-5 max-w-md w-full max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-bold text-lg">{t("map.add")}</h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <h2 className="font-bold text-lg">{initial ? t("common.edit") : t("map.add")}</h2>
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
             <X size={20} />
           </button>
         </div>
@@ -182,7 +206,7 @@ function NewPlaceModal({ onClose }: { onClose: () => void }) {
             onChange={(e) => setName(e.target.value)}
             placeholder={t("map.place")}
             className="input-glass"
-            autoFocus
+            data-initial-focus=""
           />
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -240,15 +264,15 @@ function NewPlaceModal({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           <div className="flex gap-2 justify-end pt-2">
-            <button onClick={onClose} className="btn-glass text-sm">
+            <button disabled={saving} onClick={onClose} className="btn-glass text-sm">
               {t("common.cancel")}
             </button>
-            <button onClick={save} className="btn-macaron text-sm">
+            <button onClick={save} disabled={saving || !name.trim()} className="btn-macaron text-sm">
               {t("common.save")}
             </button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalLayer>
   );
 }
