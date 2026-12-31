@@ -4,7 +4,7 @@
 
 **一个属于你们两个人的私密花园 · A Private Space Just for Two**
 
-[![Version](https://img.shields.io/badge/version-v1.6.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.6.0)
+[![Version](https://img.shields.io/badge/version-v1.6.1-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.6.1)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-SQLite-2d3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
@@ -23,7 +23,7 @@
 - **真正私密的自托管空间**：数据完全保存在你自己的 SQLite 与本地目录中，支持私密日记、时间胶囊解锁、个人私密收藏、默认仅自己可见的偏好档案与严格权限隔离。
 - **双人实时陪伴体验**：相恋计时、双城天气、下次见面倒计时、每日情侣问答（双方答完原子揭晓）、悄悄话引用回复与已读回执、心情打卡与抱抱/摸摸头互动。
 - **把回忆沉淀成时间线**：自动汇聚「那年今日」、跨模块恋爱时光轴、共同月历，以及按统一口径生成的月度/年度回忆报告、回忆相册与脱敏分享卡片。
-- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 71 项端到端集成测试守护。
+- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 73 项端到端集成测试守护。
 
 ---
 
@@ -169,7 +169,13 @@ tests/                # 覆盖 V1.3.0 → V1.5.0 的端到端集成测试套件
 
 ## 📋 版本更新记录
 
-### V1.6.0（当前版本）· 液态玻璃精雕、深浅主题修复与全站交互美化
+### V1.6.1（当前版本）· 同步流控、聊天/相册手感、一键撤销与升级防踩坑
+- **离线与同步优化**：修复 `SyncProvider` 拦截 `/offline` 离线启动页问题；消除首屏 SSE `hello` 二次全量重拉与 30 秒空闲轮询广播风暴（仅在数据指纹变化时触发视图更新），并新增浏览器标签页未读计数 `(N) 我们的小屋`。
+- **一键撤销与全局搜索升级**：扩展 Toast 支持操作按钮，照片/日记/心愿/纪念日/足迹/吐槽软删后均支持 5.5 秒一键「撤销」直连回收站恢复；新增 `GET /api/search` 并将聊天消息、共同日程与每日问答（严守未揭晓隔离）接入 `⌘K` 全局搜索与加载骨架。
+- **聊天与相册体验**：聊天支持自适应多行输入（`Shift+Enter` 换行）、直接 `Ctrl/Cmd+V` 粘贴截图、拖拽发图与站内液态玻璃图片灯箱预览；相册批量上传合并为顶部进度条 + 单条汇总提示，灯箱支持前后原图预加载与下载。
+- **细节与升级防踩坑**：首页新手引导/天气/同步状态全双语化、纪念日当天展示「✨ 就是今天！🎉」高光徽章；新增 `npm run upgrade`（自动备份本地 SQLite 并执行迁移）、Prisma 缺表/缺列（`P2021`/`P2022`）清晰诊断与 `/api/health` schema 就绪校验，集成测试增至 **73 项**。
+
+### V1.6.0 · 液态玻璃精雕、深浅主题修复与全站交互美化
 - **主题与玻璃材质精修**：修复 Tailwind `dark:` 选择器与手动深浅主题对齐（解决 126 处深浅错位及深色模式输入框聚焦/按钮悬停白底问题），补齐 `mint` 色阶修复全站 11 处渐变断色；新增微磨砂背景纹理、柔光流光骨架与马卡龙按钮光泽回弹。
 - **全站原生弹窗清零**：新增全局液态玻璃确认弹窗 `ConfirmProvider`，彻底替换全站 36 处浏览器原生 `confirm()` 对话框。
 - **导航与快捷操作升级**：`SideNav` 与 `MobileNav` 接入 Framer Motion `layoutId` 弹性滑动胶囊；侧边栏补齐「恋爱时光轴」「回忆报告」顶层入口与三段轻分组，新增一键切换浅色/深色/自动主题按钮；移动端横向导航新增右侧羽化与自动居中滚动。

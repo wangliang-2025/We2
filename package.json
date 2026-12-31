@@ -1,6 +1,6 @@
 {
   "name": "love-diary",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "A private space for two - 我们的恋爱小屋",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start -p 1314",
     "lint": "next lint",
+    "upgrade": "node scripts/upgrade-db.mjs",
     "test": "node --test tests/*.mjs"
   },
   "dependencies": {

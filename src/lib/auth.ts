@@ -130,6 +130,20 @@ export function apiHandler<T>(
         return NextResponse.json({ ok: false, error: "请求格式错误" }, { status: 400 });
       }
       const reqId = randomBytes(4).toString("hex");
+      if (err?.code === "P2021" || err?.code === "P2022") {
+        console.error(
+          `Database schema outdated (${err.code}, reqId=${reqId}): run "npm run upgrade" or "npx prisma migrate deploy"`
+        );
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "SCHEMA_OUTDATED",
+            error: "数据库版本需要升级，请在服务端执行 npm run upgrade（或 npx prisma migrate deploy）",
+            reqId,
+          },
+          { status: 503 }
+        );
+      }
       console.error("API error", reqId, err?.name, err?.code);
       return NextResponse.json(
         { ok: false, error: "服务器错误，请稍后重试", reqId },
