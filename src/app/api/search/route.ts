@@ -1,6 +1,6 @@
 import { apiHandler, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { messageImage } from "@/lib/media";
+import { messageAudio, messageImage } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
 
     const messages = recentMessages
       .filter((m) => {
-        if (messageImage(m.text)) return false;
+        if (messageImage(m.text) || messageAudio(m.text)) return false;
         return m.text.toLowerCase().includes(q);
       })
       .slice(0, 15)

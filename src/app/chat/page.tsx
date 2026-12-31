@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Message, type Bottle } from "@/lib/storage";
 import { api, request, RequestError } from "@/lib/api-client";
-import { messageImage } from "@/lib/media";
+import { messageAudio, messageImage } from "@/lib/media";
 import {
   createClientMessageId,
   isOfflineEnabled,
@@ -22,7 +22,7 @@ import {
 } from "@/lib/offline-store";
 import { processSingleOutboxItem } from "@/lib/outbox";
 import { formatDate, cn } from "@/lib/utils";
-import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon, RotateCcw, Copy, AlertCircle, Reply, Bookmark, Trash2, ArrowLeft, Download } from "lucide-react";
+import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon, RotateCcw, Copy, AlertCircle, Reply, Bookmark, Trash2, ArrowLeft, Download, Mic, Square, Play, Pause } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { EmojiPicker } from "@/components/emoji-picker";
@@ -68,6 +68,13 @@ export default function ChatPage() {
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartRef = useRef<number>(0);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval>>();
+  const recordCancelRef = useRef(false);
   const imgRef = useRef<HTMLInputElement>(null);
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [showFavorites, setShowFavorites] = useState(false);
@@ -209,6 +216,86 @@ export default function ChatPage() {
       void sendImageFile(file);
     }
   };
+
+  const stopRecording = useCallback((cancel = false) => {
+    recordCancelRef.current = cancel;
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try { rec.stop(); } catch {}
+    }
+    setRecording(false);
+    setRecordSecs(0);
+  }, []);
+
+  const startRecording = async () => {
+    if (recording || uploading) return;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast("error", en ? "Voice recording is not supported in this browser" : "当前浏览器不支持语音录制");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+      const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recordChunksRef.current = [];
+      recordCancelRef.current = false;
+      recordStartRef.current = Date.now();
+      setRecording(true);
+      setRecordSecs(0);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+        const chunks = recordChunksRef.current.splice(0);
+        if (recordCancelRef.current || chunks.length === 0) return;
+        const duration = Math.max(1, Math.min(60, Math.round((Date.now() - recordStartRef.current) / 1000)));
+        const actualMime = recorder.mimeType || mimeType || "audio/webm";
+        const ext = actualMime.includes("mp4") ? "m4a" : actualMime.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(chunks, { type: actualMime });
+        setUploading(true);
+        stickToBottom.current = true;
+        try {
+          const uploaded = await api.uploadAudio(blob, duration, `voice.${ext}`);
+          const clientMessageId = createClientMessageId();
+          await enqueueAndSend({
+            clientMessageId,
+            text: `[语音:${uploaded.duration}] ${uploaded.url}`,
+            type: "text",
+            ...(replyTarget ? { replyToId: replyTarget.id } : {}),
+          });
+          setReplyTarget(null);
+        } catch (err) {
+          toast("error", err instanceof Error ? err.message : en ? "Voice upload failed" : "语音发送失败");
+        } finally {
+          setUploading(false);
+        }
+      };
+
+      recorder.start();
+      recordTimerRef.current = setInterval(() => {
+        const secs = Math.floor((Date.now() - recordStartRef.current) / 1000);
+        setRecordSecs(secs);
+        if (secs >= 60) stopRecording(false);
+      }, 250);
+    } catch {
+      toast("error", en ? "Microphone permission denied" : "无法访问麦克风，请检查浏览器权限");
+    }
+  };
+
+  useEffect(() => () => {
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      recordCancelRef.current = true;
+      try { rec.stop(); } catch {}
+    }
+  }, []);
 
   // 自动调整多行输入框高度（最高 120px）
   useEffect(() => {
@@ -517,7 +604,11 @@ export default function ChatPage() {
             <div className="flex items-center gap-2 text-xs px-3 py-1.5 rounded-2xl bg-white/45 dark:bg-white/10">
               <Reply size={13} className="text-rose-400 shrink-0" />
               <span className="truncate flex-1 opacity-85">
-                {messageImage(replyTarget.text) ? (en ? "[Image]" : "[图片]") : replyTarget.text.slice(0, 80)}
+                {messageImage(replyTarget.text)
+                  ? (en ? "[Image]" : "[图片]")
+                  : messageAudio(replyTarget.text)
+                    ? (en ? `[Voice ${messageAudio(replyTarget.text)!.duration}s]` : `[语音 ${messageAudio(replyTarget.text)!.duration}″]`)
+                    : replyTarget.text.slice(0, 80)}
               </span>
               <button
                 type="button"
@@ -544,55 +635,87 @@ export default function ChatPage() {
               </button>
             ))}
           </div>
-          <div className="relative flex items-end gap-2">
-            <input
-              ref={imgRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={sendImage}
-            />
-            <button
-              disabled={uploading} onClick={() => imgRef.current?.click()}
-              className="btn-glass px-3 h-11 flex items-center shrink-0"
-              title={en ? "Send image (or paste / drop)" : "发送图片（支持直接粘贴或拖拽）"}
-            >
-              <ImageIcon size={16} />
-            </button>
-            <EmojiPicker onPick={emoji => {
-              const field = inputRef.current;
-              const start = field?.selectionStart ?? text.length;
-              const end = field?.selectionEnd ?? start;
-              setText(text.slice(0, start) + emoji + text.slice(end));
-              requestAnimationFrame(() => {
-                field?.focus();
-                field?.setSelectionRange(start + emoji.length, start + emoji.length);
-              });
-            }} />
-            <textarea
-              ref={inputRef}
-              rows={1}
-              maxLength={10000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onPaste={handlePaste}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder={t("chat.placeholder")}
-              className="input-glass min-w-0 flex-1 resize-none py-2.5 leading-snug max-h-[120px] overflow-y-auto"
-            />
-            <button
-              onClick={() => void send()}
-              disabled={sending || !text.trim()}
-              className="btn-macaron px-4 h-11 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Send size={16} />
-            </button>
-          </div>
+          {recording ? (
+            <div className="flex items-center gap-2 glass-light rounded-2xl px-3.5 py-2.5 border border-rose-400/40">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+              <span className="text-xs font-medium flex-1 tabular-nums">
+                {en ? `Recording… 0:${String(recordSecs).padStart(2, "0")} / 1:00` : `正在录音… 0:${String(recordSecs).padStart(2, "0")} / 1:00`}
+              </span>
+              <button
+                type="button"
+                onClick={() => stopRecording(true)}
+                className="btn-glass text-xs py-1 px-3"
+              >
+                {en ? "Cancel" : "取消"}
+              </button>
+              <button
+                type="button"
+                onClick={() => stopRecording(false)}
+                className="btn-macaron text-xs py-1 px-3.5 inline-flex items-center gap-1"
+              >
+                <Square size={11} className="fill-current" /> {en ? "Send" : "发送"}
+              </button>
+            </div>
+          ) : (
+            <div className="relative flex items-end gap-2">
+              <input
+                ref={imgRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={sendImage}
+              />
+              <button
+                disabled={uploading} onClick={() => imgRef.current?.click()}
+                className="btn-glass px-3 h-11 flex items-center shrink-0"
+                title={en ? "Send image (or paste / drop)" : "发送图片（支持直接粘贴或拖拽）"}
+              >
+                <ImageIcon size={16} />
+              </button>
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => void startRecording()}
+                className="btn-glass px-3 h-11 flex items-center shrink-0"
+                title={en ? "Record voice note (max 60s)" : "录制语音便签（最长 60 秒）"}
+              >
+                <Mic size={16} />
+              </button>
+              <EmojiPicker onPick={emoji => {
+                const field = inputRef.current;
+                const start = field?.selectionStart ?? text.length;
+                const end = field?.selectionEnd ?? start;
+                setText(text.slice(0, start) + emoji + text.slice(end));
+                requestAnimationFrame(() => {
+                  field?.focus();
+                  field?.setSelectionRange(start + emoji.length, start + emoji.length);
+                });
+              }} />
+              <textarea
+                ref={inputRef}
+                rows={1}
+                maxLength={10000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={handlePaste}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder={t("chat.placeholder")}
+                className="input-glass min-w-0 flex-1 resize-none py-2.5 leading-snug max-h-[120px] overflow-y-auto"
+              />
+              <button
+                onClick={() => void send()}
+                disabled={sending || !text.trim()}
+                className="btn-macaron px-4 h-11 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Send size={16} />
+              </button>
+            </div>
+          )}
         </div>
 
         <AnimatePresence>
@@ -664,6 +787,7 @@ function MessageBubble({
 }) {
   const mine = m.authorId === store.myId();
   const image = messageImage(m.text);
+  const audio = messageAudio(m.text);
   const isInteraction = m.type === "interaction";
   const showMeta = !groupedNext || Boolean(highlighted) || Boolean(actionsOpen);
   const pressRef = useRef<ReturnType<typeof setTimeout>>();
@@ -695,7 +819,7 @@ function MessageBubble({
           <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
             <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
             <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
+            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
             <button type="button" onClick={onDelete} title={en ? "Delete" : "删除"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:text-rose-500"><Trash2 size={12} /></button>
           </div>
         )}
@@ -748,6 +872,8 @@ function MessageBubble({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={image} alt={en ? "Chat image" : "聊天图片"} className="w-52 max-w-full h-44 object-contain rounded-xl hover:scale-[1.02] transition-transform" />
             </button>
+          ) : audio ? (
+            <VoiceBubble url={audio.url} duration={audio.duration} mine={mine} en={en} />
           ) : <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>}
           {showMeta && (
             <div className={cn("text-[9px] mt-1 opacity-65 flex items-center gap-1.5 tabular-nums", mine && !isInteraction && "text-white/80 justify-end")}>
@@ -760,7 +886,7 @@ function MessageBubble({
           <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
             <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
             <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
+            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
           </div>
         )}
       </div>
@@ -786,6 +912,74 @@ function MessageBubble({
         </div>
       )}
     </motion.div>
+  );
+}
+
+function VoiceBubble({ url, duration, mine, en }: { url: string; duration: number; mine: boolean; en: boolean }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const bars = [35, 65, 90, 50, 80, 45, 95, 60, 75, 40, 85, 55, 70, 45];
+
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const el = audioRef.current;
+    if (!el) return;
+    if (playing) {
+      el.pause();
+    } else {
+      void el.play().catch(() => {});
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2.5 min-w-[168px] py-0.5" onClick={(e) => e.stopPropagation()}>
+      <audio
+        ref={audioRef}
+        src={url}
+        preload="none"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => { setPlaying(false); setProgress(0); }}
+        onTimeUpdate={(e) => {
+          const el = e.currentTarget;
+          if (el.duration && Number.isFinite(el.duration)) {
+            setProgress(Math.min(1, el.currentTime / el.duration));
+          }
+        }}
+      />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? (en ? "Pause voice note" : "暂停语音") : (en ? "Play voice note" : "播放语音")}
+        className={cn(
+          "w-8 h-8 rounded-full grid place-items-center shrink-0 transition-transform active:scale-90",
+          mine ? "bg-white/25 hover:bg-white/35 text-white" : "bg-rose-400/20 hover:bg-rose-400/30 text-rose-500 dark:text-rose-300"
+        )}
+      >
+        {playing ? <Pause size={13} className="fill-current" /> : <Play size={13} className="fill-current ml-0.5" />}
+      </button>
+      <div className="flex items-center gap-[3px] h-6 flex-1">
+        {bars.map((h, i) => {
+          const filled = i / bars.length <= progress;
+          return (
+            <span
+              key={i}
+              style={{ height: `${h}%` }}
+              className={cn(
+                "w-[3px] rounded-full transition-colors",
+                mine
+                  ? filled ? "bg-white" : "bg-white/45"
+                  : filled ? "bg-rose-400" : "bg-rose-300/45 dark:bg-white/25"
+              )}
+            />
+          );
+        })}
+      </div>
+      <span className={cn("text-[11px] font-medium tabular-nums shrink-0", mine ? "text-white/90" : "opacity-75")}>
+        {duration}″
+      </span>
+    </div>
   );
 }
 
