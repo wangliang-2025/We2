@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store, type Photo, type Diary } from "@/lib/storage";
-import { Image as ImageIcon, Clock } from "lucide-react";
+import { BookHeart, Clock } from "lucide-react";
 import Link from "next/link";
 
 type Memory =
@@ -51,23 +51,23 @@ export function RecentMemories() {
         </div>
       ) : (
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-          {items.map((m, i) => (
+          {items.map((m) => (
             <Link
               key={m.kind + "-" + m.data.id}
               href={(m.kind === "photo" ? "/album" : "/diary") + "?entry=" + encodeURIComponent(m.data.id)}
-              className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight hover:scale-105 transition-transform relative group"
+              className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight hover:scale-105 hover:shadow-glow transition-all relative group"
             >
               {m.kind === "photo" ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={m.data.thumbnail || m.data.url}
                   alt={m.data.caption || ""}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
               ) : (
-                <div className="w-full h-full p-3 flex flex-col items-center justify-center text-center bg-gradient-to-br from-amber-100/60 to-rose-100/60 dark:from-amber-900/30 dark:to-rose-900/30">
-                  <ImageIcon size={20} className="opacity-40 mb-1" />
-                  <div className="text-[10px] line-clamp-3 leading-tight font-medium opacity-80">
+                <div className="w-full h-full p-3 flex flex-col items-center justify-center text-center bg-gradient-to-br from-amber-100/70 to-rose-100/70 dark:from-amber-950/50 dark:to-rose-950/50">
+                  <BookHeart size={20} className="text-amber-500/75 dark:text-amber-300/80 mb-1.5 shrink-0" />
+                  <div className="text-[10px] line-clamp-3 leading-tight font-medium opacity-85">
                     {m.data.title || m.data.content.slice(0, 20)}
                   </div>
                 </div>

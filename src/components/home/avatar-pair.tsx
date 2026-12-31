@@ -61,14 +61,13 @@ export function AvatarPair() {
             status={theirStatus}
             statusText={profile.theirStatusText}
             locale={locale}
-            onClick={() => {}}
           />
         </div>
 
         {profile.partnerOnline !== undefined && (
           <div className="flex items-center justify-center gap-2 mt-3 py-1.5 px-4 rounded-full glass-light glass-highlight text-xs">
             <span className={cn("w-2 h-2 rounded-full", profile.partnerOnline ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]" : "bg-zinc-300 dark:bg-zinc-600")} />
-            <span className="opacity-70">{profile.partnerOnline ? "TA 在线" : "TA 离线"}</span>
+            <span className="opacity-70">{profile.partnerOnline ? t("home.onlineNow") : t("home.offlineNow")}</span>
           </div>
         )}
       </GlassCard>
@@ -103,13 +102,11 @@ function PersonCard({
   statusText?: string;
   locale: "zh" | "en";
   mine?: boolean;
-  onClick: () => void;
+  onClick?: () => void;
 }) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex-1 flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/40 dark:hover:bg-white/10 transition-colors group min-w-0"
-    >
+  const interactive = Boolean(onClick);
+  const inner = (
+    <>
       <div className="relative">
         <motion.div
           initial={{ scale: 0.8, opacity: 0, y: -10 }}
@@ -128,23 +125,46 @@ function PersonCard({
         </motion.div>
 
         <motion.div
-          whileHover={{ scale: 1.05, rotate: mine ? -5 : 5 }}
-          whileTap={{ scale: 0.95 }}
-          className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-3xl glass-light glass-highlight grid place-items-center text-5xl sm:text-6xl shadow-glass-lg group-hover:shadow-glow transition-shadow mt-3"
+          whileHover={interactive ? { scale: 1.05, rotate: -5 } : { scale: 1.02 }}
+          whileTap={interactive ? { scale: 0.95 } : undefined}
+          className={cn(
+            "relative w-20 h-20 sm:w-24 sm:h-24 rounded-3xl glass-light glass-highlight grid place-items-center text-5xl sm:text-6xl shadow-glass-lg transition-shadow mt-3",
+            interactive && "group-hover:shadow-glow"
+          )}
         >
           {avatar}
         </motion.div>
 
-        <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white/80 dark:bg-zinc-700/80 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity shadow-md">
-          <Pencil size={11} className="text-zinc-600 dark:text-zinc-200" />
-        </div>
+        {interactive && (
+          <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white/85 dark:bg-zinc-700/90 grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity shadow-md">
+            <Pencil size={11} className="text-zinc-600 dark:text-zinc-200" />
+          </div>
+        )}
       </div>
 
       <div className="mt-2 text-center min-w-0 max-w-full">
         <div className="font-bold text-sm truncate">{name}</div>
         <div className="text-[10px] opacity-60 mt-0.5">{mine ? "ME" : "TA"}</div>
       </div>
-    </button>
+    </>
+  );
+
+  if (interactive) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex-1 flex flex-col items-center gap-1 p-2 rounded-2xl hover:bg-white/40 dark:hover:bg-white/10 transition-colors group min-w-0"
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex-1 flex flex-col items-center gap-1 p-2 rounded-2xl min-w-0">
+      {inner}
+    </div>
   );
 }
 

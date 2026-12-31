@@ -28,7 +28,7 @@ export function TimeCounter() {
 
   if (!startDate || !now) {
     return (
-      <GlassCard variant="strong" className="p-6 sm:p-8 min-h-[260px] animate-pulse" />
+      <div className="p-6 sm:p-8 min-h-[260px] rounded-3xl glass-skeleton" aria-busy="true" />
     );
   }
 

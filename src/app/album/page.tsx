@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { store, type Photo } from "@/lib/storage";
 import { api, request } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ export default function AlbumPage() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [view, setView] = useState<View>("grid");
@@ -122,7 +124,7 @@ export default function AlbumPage() {
 
   const currentIndex = filteredPhotos.findIndex(photo => photo.id === preview?.id);
   const remove = async (id: string) => {
-    if (confirm(t("album.deleteConfirm")) && await store.photos.remove(id)) setPreview(null);
+    if (await askConfirm(t("album.deleteConfirm")) && await store.photos.remove(id)) setPreview(null);
   };
 
   return (
@@ -204,7 +206,13 @@ export default function AlbumPage() {
         </div>
 
       {failed ? <button className="btn-glass text-sm" onClick={() => setRetry(n => n + 1)}>{en ? "Retry" : "加载失败，点击重试"}</button>
-        : pending && !filteredPhotos.length ? <p>{t("common.loading")}</p> : filteredPhotos.length === 0 ? (
+        : pending && !filteredPhotos.length ? (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3" aria-busy="true">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="aspect-square rounded-2xl glass-skeleton" />
+            ))}
+          </div>
+        ) : filteredPhotos.length === 0 ? (
         <EmptyDrop onFiles={handleFiles} />
       ) : view === "grid" ? (
         <GridView photos={filteredPhotos} onPreview={setPreview} />
@@ -275,13 +283,15 @@ function EmptyDrop({ onFiles }: { onFiles: (f: FileList | null) => void }) {
       }}
       className={cn(
         "block glass-strong glass-highlight rounded-3xl p-12 text-center cursor-pointer transition-all border-2 border-dashed",
-        over ? "border-rose-400 scale-[1.01]" : "border-white/40"
+        over ? "border-rose-400 scale-[1.01] shadow-glow" : "border-white/40 dark:border-white/15"
       )}
     >
       <input type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-      <Upload className="mx-auto opacity-50 mb-3" size={48} />
-      <p className="text-sm font-medium opacity-80">{t("album.uploadHint")}</p>
-      <p className="text-xs opacity-50 mt-1">{t("album.empty")}</p>
+      <div className="w-16 h-16 mx-auto mb-3 rounded-3xl bg-macaron-soft glass-highlight grid place-items-center">
+        <Upload className="text-rose-400" size={28} />
+      </div>
+      <p className="text-sm font-medium opacity-85">{t("album.uploadHint")}</p>
+      <p className="text-xs opacity-55 mt-1">{t("album.empty")}</p>
     </label>
   );
 }
@@ -292,19 +302,27 @@ function GridView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: Photo
       {photos.map((p, i) => (
         <motion.button
           key={p.id}
-          initial={{ opacity: 0, scale: 0.9 }}
+          initial={{ opacity: 0, scale: 0.94 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: Math.min(i, 8) * 0.03 }}
           onClick={() => onPreview(p)}
-          className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight relative group hover:scale-[1.03] transition-transform"
+          className="aspect-square rounded-2xl overflow-hidden glass-light glass-highlight relative group hover:scale-[1.03] hover:shadow-glow transition-all"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-full object-cover" />
-          {p.caption && (
-            <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity line-clamp-2 text-left">
-              {p.caption}
-            </div>
-          )}
+          <img
+            loading="lazy"
+            decoding="async"
+            src={p.thumbnail || p.url}
+            alt={p.caption || p.album || formatDate(p.createdAt)}
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+          <div className="absolute inset-x-0 bottom-0 px-2.5 py-2 bg-gradient-to-t from-black/65 via-black/25 to-transparent text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity text-left">
+            {p.caption ? (
+              <div className="line-clamp-2 leading-snug">{p.caption}</div>
+            ) : (
+              <div className="opacity-85 tabular-nums">{formatDate(p.createdAt)}</div>
+            )}
+          </div>
         </motion.button>
       ))}
     </div>
@@ -318,12 +336,12 @@ function WaterfallView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: 
         <button
           key={p.id}
           onClick={() => onPreview(p)}
-          className="block w-full break-inside-avoid rounded-2xl overflow-hidden glass-light glass-highlight group hover:scale-[1.02] transition-transform"
+          className="block w-full break-inside-avoid rounded-2xl overflow-hidden glass-light glass-highlight group hover:scale-[1.02] hover:shadow-glass-lg transition-all"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-auto block" />
+          <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full h-auto block transition-transform duration-500 group-hover:scale-[1.03]" />
           {p.caption && (
-            <div className="p-2 text-[11px] text-left opacity-80 line-clamp-2">{p.caption}</div>
+            <div className="p-2.5 text-[11px] text-left opacity-80 line-clamp-2 leading-snug">{p.caption}</div>
           )}
         </button>
       ))}
@@ -333,7 +351,7 @@ function WaterfallView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: 
 
 function PolaroidView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: Photo) => void }) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 py-2">
       {photos.map((p, i) => {
         const rotation = ((i * 37) % 9) - 4;
         return (
@@ -341,12 +359,17 @@ function PolaroidView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
             key={p.id}
             onClick={() => onPreview(p)}
             style={{ transform: `rotate(${rotation}deg)` }}
-            className="bg-white dark:bg-zinc-100 p-2 pb-12 shadow-glass-lg hover:scale-105 hover:!rotate-0 transition-all relative"
+            className="bg-[#fffdfb] dark:bg-zinc-100 p-2.5 pb-14 rounded-sm shadow-[0_14px_30px_rgba(31,38,135,0.16)] dark:shadow-[0_16px_36px_rgba(0,0,0,0.45)] ring-1 ring-black/5 hover:scale-105 hover:!rotate-0 hover:z-10 transition-all duration-300 relative"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full aspect-square object-cover" />
-            <div className="absolute bottom-2 left-2 right-2 text-center font-hand text-zinc-700 text-sm truncate">
-              {p.caption || formatDate(p.createdAt)}
+            <img loading="lazy" decoding="async" src={p.thumbnail || p.url} alt={p.caption || p.album || formatDate(p.createdAt)} className="w-full aspect-square object-cover rounded-[2px]" />
+            <div className="absolute bottom-2 left-3 right-3 text-center">
+              <div className="font-hand text-zinc-700 text-sm truncate">
+                {p.caption || formatDate(p.createdAt)}
+              </div>
+              {p.caption && (
+                <div className="text-[10px] text-zinc-400 tabular-nums mt-0.5">{formatDate(p.createdAt)}</div>
+              )}
             </div>
           </button>
         );
@@ -397,6 +420,7 @@ function Lightbox({
   onDelete: () => Promise<void>;
 }) {
   const { t, locale } = useI18n();
+  const askConfirm = useConfirm();
   const [caption, setCaption] = useState(photo.caption || "");
   const [location, setLocation] = useState(photo.location || "");
   const [album, setAlbum] = useState(photo.album || "");
@@ -442,8 +466,9 @@ function Lightbox({
   const [saving, setSaving] = useState(false);
   const touch = useRef<{ x: number; y: number }>();
   const dirty = caption !== (photo.caption ?? "") || location !== (photo.location ?? "") || album !== (photo.album ?? "");
-  const move = (action?: () => void) => {
-    if (action && !saving && (!dirty || confirm(t("common.discard")))) action();
+  const move = async (action?: () => void) => {
+    if (!action || saving) return;
+    if (!dirty || (await askConfirm(t("common.discard")))) action();
   };
   const save = async () => {
     if (saving) return;

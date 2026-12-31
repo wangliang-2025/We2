@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { store, type Message, type Bottle } from "@/lib/storage";
 import { api, request, RequestError } from "@/lib/api-client";
 import { messageImage } from "@/lib/media";
@@ -45,6 +46,7 @@ function isReadByPartner(m: Message, readAt: string | null, readId: string | nul
 export default function ChatPage() {
   const { t, locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [messages, setMessages] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<OutboxMessage[]>([]);
@@ -159,7 +161,7 @@ export default function ChatPage() {
   };
 
   const deleteMessage = async (m: Message) => {
-    if (!confirm(en ? "Delete this message?" : "确定删除这条消息吗？引用处将不再显示原文。")) return;
+    if (!(await askConfirm(en ? "Delete this message?" : "确定删除这条消息吗？引用处将不再显示原文。"))) return;
     try {
       await api.removeMessage(m.id);
       if (locateWindow) setLocateWindow(prev => prev ? prev.filter(x => x.id !== m.id) : null);
@@ -259,11 +261,12 @@ export default function ChatPage() {
         setReplyTarget(null);
       } catch (err) {
         if (err instanceof RequestError && err.code === "REPLY_TARGET_UNAVAILABLE") {
-          const fallback = confirm(
-            en
+          const fallback = await askConfirm({
+            message: en
               ? "The quoted message was deleted. Send as a regular message instead?"
-              : "被引用的原消息已被删除，是否保留当前输入并改为普通消息发送？"
-          );
+              : "被引用的原消息已被删除，是否保留当前输入并改为普通消息发送？",
+            tone: "default",
+          });
           if (fallback) {
             setReplyTarget(null);
             setSending(false);
@@ -378,13 +381,13 @@ export default function ChatPage() {
             stickToBottom.current = distance < 100;
             if (stickToBottom.current && !document.hidden) store.markRead();
             setShowScrollBtn(distance > 100);
-          }} className="flex-1 overflow-y-auto p-4 space-y-3 min-h-0 relative" style={{ overflowAnchor: "none" }}>
+          }} className="flex-1 overflow-y-auto p-4 min-h-0 relative" style={{ overflowAnchor: "none" }}>
           {hiddenCount > 0 && (
-            <button type="button" onClick={revealMoreLoaded} className="btn-glass text-xs block mx-auto">
+            <button type="button" onClick={revealMoreLoaded} className="btn-glass text-xs block mx-auto mb-3">
               {en ? `Show ${Math.min(100, hiddenCount)} earlier (${hiddenCount} hidden)` : `展开更早消息（还有 ${hiddenCount} 条已加载）`}
             </button>
           )}
-          {hiddenCount === 0 && messages.length < store.messages.count() && <button disabled={loadingMore} onClick={loadOlder} className="btn-glass text-sm block mx-auto">{t("common.loadMore")}</button>}
+          {hiddenCount === 0 && messages.length < store.messages.count() && <button disabled={loadingMore} onClick={loadOlder} className="btn-glass text-sm block mx-auto mb-3">{t("common.loadMore")}</button>}
           {showScrollBtn && (
             <button
               onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })}
@@ -394,36 +397,59 @@ export default function ChatPage() {
             </button>
           )}
           {messages.length === 0 && pendingBubbles.length === 0 && (
-            <div className="h-full flex flex-col items-center justify-center text-center opacity-60 py-12">
-              <Heart className="mb-3 animate-heart-beat text-rose-400" size={40} />
+            <div className="h-full flex flex-col items-center justify-center text-center opacity-70 py-12">
+              <div className="w-16 h-16 rounded-3xl bg-macaron-warm dark:bg-white/10 glass-highlight grid place-items-center mb-3">
+                <Heart className="animate-heart-beat text-rose-400" size={30} />
+              </div>
               <p className="text-sm">{t("chat.placeholder")}</p>
             </div>
           )}
-          {visibleMessages.map((m) => (
-            <MessageBubble
-              key={m.id}
-              m={m}
-              read={m.authorId === store.myId() && isReadByPartner(m, partnerRead.readAt, partnerRead.readId)}
-              highlighted={highlightedId === m.id}
-              actionsOpen={activeActionId === m.id}
-              onToggleActions={() => setActiveActionId(prev => (prev === m.id ? null : m.id))}
-              en={en}
-              onQuote={() => { setActiveActionId(null); setReplyTarget(m); inputRef.current?.focus(); }}
-              onFavorite={() => { setActiveActionId(null); void favoriteMessage(m); }}
-              onCopy={() => { setActiveActionId(null); void copyMessage(m); }}
-              onDelete={() => { setActiveActionId(null); void deleteMessage(m); }}
-              onLocateQuote={id => { setActiveActionId(null); void locateMessage(id); }}
-            />
-          ))}
+          {visibleMessages.map((m, idx) => {
+            const prev = idx > 0 ? visibleMessages[idx - 1] : null;
+            const next = idx < visibleMessages.length - 1 ? visibleMessages[idx + 1] : null;
+            const sameAuthorPrev = Boolean(
+              prev &&
+              prev.authorId === m.authorId &&
+              prev.type !== "interaction" &&
+              m.type !== "interaction" &&
+              Math.abs(Date.parse(m.createdAt) - Date.parse(prev.createdAt)) < 3 * 60_000
+            );
+            const sameAuthorNext = Boolean(
+              next &&
+              next.authorId === m.authorId &&
+              next.type !== "interaction" &&
+              m.type !== "interaction" &&
+              Math.abs(Date.parse(next.createdAt) - Date.parse(m.createdAt)) < 3 * 60_000
+            );
+            return (
+              <MessageBubble
+                key={m.id}
+                m={m}
+                groupedPrev={sameAuthorPrev}
+                groupedNext={sameAuthorNext}
+                read={m.authorId === store.myId() && isReadByPartner(m, partnerRead.readAt, partnerRead.readId)}
+                highlighted={highlightedId === m.id}
+                actionsOpen={activeActionId === m.id}
+                onToggleActions={() => setActiveActionId(prev => (prev === m.id ? null : m.id))}
+                en={en}
+                onQuote={() => { setActiveActionId(null); setReplyTarget(m); inputRef.current?.focus(); }}
+                onFavorite={() => { setActiveActionId(null); void favoriteMessage(m); }}
+                onCopy={() => { setActiveActionId(null); void copyMessage(m); }}
+                onDelete={() => { setActiveActionId(null); void deleteMessage(m); }}
+                onLocateQuote={id => { setActiveActionId(null); void locateMessage(id); }}
+              />
+            );
+          })}
           {pendingBubbles.map(item => (
-            <PendingMessageBubble
-              key={item.clientMessageId}
-              item={item}
-              en={en}
-              onRetry={() => void retryOutbox(item)}
-              onCancel={() => void cancelOutbox(item)}
-              onCopy={() => void navigator.clipboard?.writeText(item.text)}
-            />
+            <div key={item.clientMessageId} className="mt-2">
+              <PendingMessageBubble
+                item={item}
+                en={en}
+                onRetry={() => void retryOutbox(item)}
+                onCancel={() => void cancelOutbox(item)}
+                onCopy={() => void navigator.clipboard?.writeText(item.text)}
+              />
+            </div>
           ))}
         </div>
 
@@ -538,6 +564,8 @@ export default function ChatPage() {
 
 function MessageBubble({
   m,
+  groupedPrev,
+  groupedNext,
   read,
   highlighted,
   actionsOpen,
@@ -550,6 +578,8 @@ function MessageBubble({
   onLocateQuote,
 }: {
   m: Message;
+  groupedPrev?: boolean;
+  groupedNext?: boolean;
   read?: boolean;
   highlighted?: boolean;
   actionsOpen?: boolean;
@@ -564,6 +594,7 @@ function MessageBubble({
   const mine = m.authorId === store.myId();
   const image = messageImage(m.text);
   const isInteraction = m.type === "interaction";
+  const showMeta = !groupedNext || Boolean(highlighted) || Boolean(actionsOpen);
   const pressRef = useRef<ReturnType<typeof setTimeout>>();
 
   const startPress = () => {
@@ -575,14 +606,15 @@ function MessageBubble({
   return (
     <motion.div
       id={`msg-${m.id}`}
-      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+      initial={{ opacity: 0, y: 8, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.25 }}
+      transition={{ duration: 0.22 }}
       onTouchStart={startPress}
       onTouchEnd={endPress}
       onTouchMove={endPress}
       className={cn(
         "flex flex-col gap-1 group rounded-2xl transition-colors",
+        groupedPrev ? "mt-1" : "mt-3 first:mt-0",
         mine ? "items-end" : "items-start",
         highlighted && "bg-amber-300/25 ring-2 ring-amber-300/60 p-1 -m-1"
       )}
@@ -590,10 +622,10 @@ function MessageBubble({
       <div className={cn("flex items-end gap-1.5 w-full", mine ? "justify-end" : "justify-start")}>
         {mine && (
           <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
-            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Reply size={12} /></button>
-            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
-            <button type="button" onClick={onDelete} title={en ? "Delete" : "删除"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:text-rose-500"><Trash2 size={12} /></button>
+            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
+            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
+            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
+            <button type="button" onClick={onDelete} title={en ? "Delete" : "删除"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:text-rose-500"><Trash2 size={12} /></button>
           </div>
         )}
         <div
@@ -603,8 +635,16 @@ function MessageBubble({
             isInteraction
               ? "bg-gradient-to-br from-rose-200 to-pink-300 dark:from-rose-800/60 dark:to-pink-800/60 text-center font-medium"
               : mine
-                ? "bg-gradient-to-br from-rose-400 to-pink-500 text-white rounded-br-md"
-                : "glass-light glass-highlight rounded-bl-md"
+                ? cn(
+                    "bg-gradient-to-br from-rose-400 to-pink-500 text-white",
+                    groupedPrev && "rounded-tr-lg",
+                    groupedNext ? "rounded-br-lg" : "rounded-br-md"
+                  )
+                : cn(
+                    "glass-light glass-highlight",
+                    groupedPrev && "rounded-tl-lg",
+                    groupedNext ? "rounded-bl-lg" : "rounded-bl-md"
+                  )
           )}
         >
           {m.replyTo && (
@@ -633,36 +673,38 @@ function MessageBubble({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={image} alt="聊天图片" className="w-52 max-w-full h-44 object-contain rounded-xl" />
             </a>
-          ) : <div className="whitespace-pre-wrap break-words">{m.text}</div>}
-          <div className={cn("text-[9px] mt-1 opacity-60 flex items-center gap-1.5", mine && !isInteraction && "text-white/80 justify-end")}>
-            <span>{formatDate(m.createdAt, true).slice(5)}</span>
-            {mine && <span>{read ? (en ? "Read" : "已读") : (en ? "Sent" : "已发送")}</span>}
-          </div>
+          ) : <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>}
+          {showMeta && (
+            <div className={cn("text-[9px] mt-1 opacity-65 flex items-center gap-1.5 tabular-nums", mine && !isInteraction && "text-white/80 justify-end")}>
+              <span>{formatDate(m.createdAt, true).slice(5)}</span>
+              {mine && <span>{read ? (en ? "Read" : "已读") : (en ? "Sent" : "已发送")}</span>}
+            </div>
+          )}
         </div>
         {!mine && (
           <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
-            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Reply size={12} /></button>
-            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
+            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
+            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
+            {!image && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
           </div>
         )}
       </div>
 
       {actionsOpen && (
         <div className="sm:hidden inline-flex items-center gap-1 glass-strong rounded-full px-2 py-1 text-[11px] shadow-sm">
-          <button type="button" onClick={onQuote} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40">
+          <button type="button" onClick={onQuote} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <Reply size={11} /> {en ? "Quote" : "引用"}
           </button>
-          <button type="button" onClick={onFavorite} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40">
+          <button type="button" onClick={onFavorite} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <Bookmark size={11} /> {en ? "Save" : "收藏"}
           </button>
           {!image && (
-            <button type="button" onClick={onCopy} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40">
+            <button type="button" onClick={onCopy} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
               <Copy size={11} /> {en ? "Copy" : "复制"}
             </button>
           )}
           {mine && (
-            <button type="button" onClick={onDelete} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-rose-500 hover:bg-white/40">
+            <button type="button" onClick={onDelete} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-rose-500 hover:bg-white/40 dark:hover:bg-white/10">
               <Trash2 size={11} /> {en ? "Delete" : "删除"}
             </button>
           )}
@@ -847,6 +889,7 @@ function PendingMessageBubble({
 function BottleModal({ onClose, onPicked }: { onClose: () => void; onPicked: (b: Bottle) => void }) {
   const { t } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const [text, setText] = useState("");
   const [picking, setPicking] = useState(false);
   const throwBottle = async () => {
@@ -859,7 +902,7 @@ function BottleModal({ onClose, onPicked }: { onClose: () => void; onPicked: (b:
     onClose();
   };
   const pick = async () => {
-    if (picking || (text.trim() && !confirm(t("common.discard")))) return;
+    if (picking || (text.trim() && !(await askConfirm(t("common.discard"))))) return;
     setPicking(true);
     try {
       const b = await store.bottles.pickRandom();

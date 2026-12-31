@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { api, RequestError } from "@/lib/api-client";
 import { store, type Diary } from "@/lib/storage";
 import {
@@ -22,11 +23,11 @@ import { motion } from "framer-motion";
 
 const moodEmojis = ["😢", "🙁", "😐", "🙂", "😍"];
 const moodColors = [
-  "from-blue-200 to-indigo-200",
-  "from-sky-200 to-blue-200",
-  "from-amber-100 to-yellow-200",
-  "from-pink-200 to-rose-200",
-  "from-rose-300 to-pink-300",
+  "from-blue-200/75 to-indigo-200/70 dark:from-blue-950/60 dark:to-indigo-950/50",
+  "from-sky-200/75 to-blue-200/70 dark:from-sky-950/60 dark:to-blue-950/50",
+  "from-amber-100/80 to-yellow-200/70 dark:from-amber-950/50 dark:to-yellow-950/45",
+  "from-pink-200/75 to-rose-200/70 dark:from-pink-950/55 dark:to-rose-950/50",
+  "from-rose-200/80 to-pink-300/70 dark:from-rose-950/60 dark:to-pink-950/55",
 ];
 
 type DraftPayload = {
@@ -51,6 +52,7 @@ export default function DiaryPage() {
   const entry = useSearchParams().get("entry");
   const router = useRouter();
   const { t, locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [diaries, setDiaries] = useState<Diary[]>([]);
   const [older, setOlder] = useState<Diary>();
@@ -79,8 +81,8 @@ export default function DiaryPage() {
     setShowNew(true);
   };
 
-  const discardOfflineNote = () => {
-    if (!confirm(en ? "Discard the temporary offline note?" : "确定丢弃离线时写下的临时便签吗？")) return;
+  const discardOfflineNote = async () => {
+    if (!(await askConfirm(en ? "Discard the temporary offline note?" : "确定丢弃离线时写下的临时便签吗？"))) return;
     setOfflineNote("");
     try { localStorage.removeItem(TEMP_OFFLINE_DRAFT_KEY); } catch {}
   };
@@ -100,7 +102,7 @@ export default function DiaryPage() {
   }, [entry, inList, diaries]);
 
   const remove = async (id: string) => {
-    if (confirm(t("diary.deleteConfirm")) && await store.diaries.remove(id)) {
+    if (await askConfirm(t("diary.deleteConfirm")) && await store.diaries.remove(id)) {
       const uid = store.myId(), cid = store.coupleId();
       if (uid && cid) void deleteLocalDraft(uid, cid, id);
       if (entry) router.replace("/diary");
@@ -145,11 +147,20 @@ export default function DiaryPage() {
       {entry ? <>
         <button className="btn-glass text-sm" onClick={() => router.replace("/diary")}>← {t("common.all")}</button>
         {focus ? <DiaryCard d={focus} index={0} onEdit={() => setEditing(focus)} onDelete={() => remove(focus.id)} /> :
-          <GlassCard className="p-8 text-center">{missing ? t("common.unavailable") : "…"}</GlassCard>}
+          missing ? (
+            <GlassCard className="p-8 text-center text-sm opacity-75">{t("common.unavailable")}</GlassCard>
+          ) : (
+            <div className="h-44 rounded-3xl glass-skeleton" aria-busy="true" />
+          )}
       </> : diaries.length === 0 ? (
-        <GlassCard className="p-12 text-center">
-          <BookHeart className="mx-auto opacity-40 mb-3" size={48} />
-          <p className="text-sm opacity-70">{t("diary.empty")}</p>
+        <GlassCard variant="strong" className="p-12 text-center space-y-3">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-macaron-warm dark:bg-white/10 glass-highlight grid place-items-center">
+            <BookHeart className="text-amber-500" size={28} />
+          </div>
+          <p className="text-sm opacity-75">{t("diary.empty")}</p>
+          <button type="button" onClick={() => setShowNew(true)} className="btn-macaron text-xs inline-flex items-center gap-1.5">
+            <Plus size={14} /> {t("diary.new")}
+          </button>
         </GlassCard>
       ) : (
         <div className="space-y-3">
@@ -192,19 +203,19 @@ function DiaryCard({ d, index, onDelete, onEdit }: { onEdit: () => void; d: Diar
       <GlassCard
         variant="strong"
         className={cn(
-          "p-5 relative overflow-hidden bg-gradient-to-br",
-          d.mood >= 1 && d.mood <= 5 ? moodColors[d.mood - 1] : "from-gray-100 to-gray-200"
+          "p-5 sm:p-6 relative overflow-hidden bg-gradient-to-br",
+          d.mood >= 1 && d.mood <= 5 ? moodColors[d.mood - 1] : "from-gray-100 to-gray-200 dark:from-zinc-800/60 dark:to-zinc-900/50"
         )}
       >
-        <div className="absolute top-0 right-0 w-32 h-32 rounded-full opacity-20 -mt-10 -mr-10"
+        <div className="absolute top-0 right-0 w-36 h-36 rounded-full opacity-20 dark:opacity-10 -mt-10 -mr-10 pointer-events-none"
           style={{ background: "radial-gradient(circle, white 0%, transparent 70%)" }}
         />
         <div className="relative">
-          <div className="flex items-start justify-between mb-2">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-start justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-2xl">{d.mood >= 1 && d.mood <= 5 ? moodEmojis[d.mood - 1] : "😐"}</span>
-              {d.title && <h3 className="font-bold text-lg break-all">{d.title}</h3>}
-              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-white/60 dark:bg-white/15 font-medium">
+              {d.title && <h3 className="font-bold text-lg sm:text-xl font-serif tracking-tight break-all">{d.title}</h3>}
+              <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-white/60 dark:bg-white/15 font-medium">
                 {d.privacy === "private" ? (
                   <>
                     <Lock size={10} /> {t("diary.private").split("（")[0]}
@@ -220,20 +231,20 @@ function DiaryCard({ d, index, onDelete, onEdit }: { onEdit: () => void; d: Diar
                 )}
               </span>
             </div>
-            {d.authorId === store.myId() && <div className="flex">
-            {!isCapsuleLocked && <button onClick={onEdit} aria-label={t("common.edit")} className="opacity-40 hover:opacity-100 p-1">
+            {d.authorId === store.myId() && <div className="flex shrink-0">
+            {!isCapsuleLocked && <button onClick={onEdit} aria-label={t("common.edit")} className="opacity-45 hover:opacity-100 p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 transition-all">
               <Pencil size={14} />
             </button>}
             <button
               aria-label={t("common.delete")}
               onClick={onDelete}
-              className="opacity-40 hover:opacity-100 hover:text-rose-500 transition-all p-1"
+              className="opacity-45 hover:opacity-100 hover:text-rose-500 p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 transition-all"
             >
               <Trash2 size={14} />
             </button>
             </div>}
           </div>
-          <div className="text-xs opacity-60 mb-3">
+          <div className="text-xs opacity-60 mb-3.5 tabular-nums">
             {formatDate(d.createdAt, true)} {d.weather && `· ${d.weather}`}
           </div>
           {isCapsuleLocked ? (
@@ -245,12 +256,12 @@ function DiaryCard({ d, index, onDelete, onEdit }: { onEdit: () => void; d: Diar
               </div>
             </div>
           ) : (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+            <p className="text-[15px] leading-7 max-w-prose whitespace-pre-wrap break-words opacity-90">
               {d.content}
             </p>
           )}
           {d.privacy !== "private" && !isCapsuleLocked && (
-            <div className="mt-3">
+            <div className="mt-4 pt-3 border-t border-black/5 dark:border-white/10">
               <CommentPanel targetType="diary" targetId={d.id} />
             </div>
           )}
@@ -262,6 +273,7 @@ function DiaryCard({ d, index, onDelete, onEdit }: { onEdit: () => void; d: Diar
 
 function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; prefillContent?: string; onClose: () => void }) {
   const { t, locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState(initial?.title || "");
@@ -544,14 +556,14 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
   const dismiss = async () => {
     if (saving) return;
     setSaving(true);
-    if (await flush() || confirm(t("common.discard"))) {
+    if (await flush() || (await askConfirm(t("common.discard")))) {
       closedRef.current = true;
       onClose();
     } else setSaving(false);
   };
 
   const discard = async () => {
-    if (saving || !confirm(t("common.discard"))) return;
+    if (saving || !(await askConfirm(t("common.discard")))) return;
     setSaving(true);
     clearTimeout(timer.current);
     clearTimeout(localTimer.current);

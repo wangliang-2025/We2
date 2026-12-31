@@ -4,7 +4,7 @@
 
 **一个属于你们两个人的私密花园 · A Private Space Just for Two**
 
-[![Version](https://img.shields.io/badge/version-v1.5.1-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.5.1)
+[![Version](https://img.shields.io/badge/version-v1.6.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.6.0)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-SQLite-2d3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
@@ -23,7 +23,7 @@
 - **真正私密的自托管空间**：数据完全保存在你自己的 SQLite 与本地目录中，支持私密日记、时间胶囊解锁、个人私密收藏、默认仅自己可见的偏好档案与严格权限隔离。
 - **双人实时陪伴体验**：相恋计时、双城天气、下次见面倒计时、每日情侣问答（双方答完原子揭晓）、悄悄话引用回复与已读回执、心情打卡与抱抱/摸摸头互动。
 - **把回忆沉淀成时间线**：自动汇聚「那年今日」、跨模块恋爱时光轴、共同月历，以及按统一口径生成的月度/年度回忆报告、回忆相册与脱敏分享卡片。
-- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 67 项端到端集成测试守护。
+- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 71 项端到端集成测试守护。
 
 ---
 
@@ -169,7 +169,13 @@ tests/                # 覆盖 V1.3.0 → V1.5.0 的端到端集成测试套件
 
 ## 📋 版本更新记录
 
-### V1.5.1（当前版本）· 零 UI 改动底层加固、性能与 CI 升级
+### V1.6.0（当前版本）· 液态玻璃精雕、深浅主题修复与全站交互美化
+- **主题与玻璃材质精修**：修复 Tailwind `dark:` 选择器与手动深浅主题对齐（解决 126 处深浅错位及深色模式输入框聚焦/按钮悬停白底问题），补齐 `mint` 色阶修复全站 11 处渐变断色；新增微磨砂背景纹理、柔光流光骨架与马卡龙按钮光泽回弹。
+- **全站原生弹窗清零**：新增全局液态玻璃确认弹窗 `ConfirmProvider`，彻底替换全站 36 处浏览器原生 `confirm()` 对话框。
+- **导航与快捷操作升级**：`SideNav` 与 `MobileNav` 接入 Framer Motion `layoutId` 弹性滑动胶囊；侧边栏补齐「恋爱时光轴」「回忆报告」顶层入口与三段轻分组，新增一键切换浅色/深色/自动主题按钮；移动端横向导航新增右侧羽化与自动居中滚动。
+- **高频页面细节打磨**：首页头像区去除伴侣侧误导编辑图标并补齐双语在线状态、6 张统计卡片支持一键直达对应模块、最近回忆日记卡换用专属图标；聊天支持 3 分钟内同人连续消息气泡分组与时间戳收紧；相册拍立得与日记深色阅读排版全面精修。
+
+### V1.5.1 · 零 UI 改动底层加固、性能与 CI 升级
 - **安全加固**：新增带容量上限与自动淘汰的统一限流器覆盖登录、注册、邀请码加入、恢复码重置与改密接口；`apiHandler` 增加同源 `Origin` CSRF 校验与带 `reqId` 的脱敏错误日志。
 - **性能与资源**：私有图片接口改用流式传输并增加强 `ETag` 304 复用（每次仍必经会话与归属鉴权，兼顾隐私与零字节重传）；补齐 SQLite WAL 并发 PRAGMA，单用户 SSE 连接上限保护自动回收过期句柄。
 - **备份与运维**：个人备份补齐共同日程、提醒偏好、每日问答（严守未揭晓隔离）与回忆相册；新增轻量 `GET /api/health` 探针升级 Docker 健康检查，并接入 GitHub Actions CI 自动验证构建与 71 项全链路集成测试。

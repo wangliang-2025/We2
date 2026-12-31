@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { store } from "@/lib/storage";
@@ -11,6 +12,7 @@ import { motion } from "framer-motion";
 
 type Stat = {
   key: string;
+  href: string;
   icon: LucideIcon;
   value: number | string;
   label: string;
@@ -28,6 +30,7 @@ export function StatsGrid() {
       setStats([
         {
           key: "photos",
+          href: "/album",
           icon: ImageIcon,
           value: store.photos.count(),
           label: t("home.stats.photos"),
@@ -35,6 +38,7 @@ export function StatsGrid() {
         },
         {
           key: "diaries",
+          href: "/diary",
           icon: BookHeart,
           value: store.diaries.count(),
           label: t("home.stats.diaries"),
@@ -42,6 +46,7 @@ export function StatsGrid() {
         },
         {
           key: "messages",
+          href: "/chat",
           icon: MessagesSquare,
           value: store.messages.count(),
           label: t("home.stats.messages"),
@@ -49,6 +54,7 @@ export function StatsGrid() {
         },
         {
           key: "places",
+          href: "/map",
           icon: MapPin,
           value: store.places.list().filter((p) => p.type === "visited").length,
           label: t("home.stats.places"),
@@ -56,6 +62,7 @@ export function StatsGrid() {
         },
         {
           key: "wishes",
+          href: "/wishlist",
           icon: ListChecks,
           value: store.wishes.list().filter((w) => w.done).length,
           label: t("home.stats.wishes"),
@@ -63,6 +70,7 @@ export function StatsGrid() {
         },
         {
           key: "days",
+          href: "/anniversary",
           icon: CalendarDays,
           value: days,
           label: t("home.stats.days"),
@@ -79,7 +87,7 @@ export function StatsGrid() {
     return (
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
         {Array.from({ length: 6 }).map((_, i) => (
-          <GlassCard key={i} className="h-24 animate-pulse" />
+          <div key={i} className="h-24 rounded-3xl glass-skeleton" />
         ))}
       </div>
     );
@@ -96,15 +104,17 @@ export function StatsGrid() {
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: i * 0.05, duration: 0.4 }}
           >
-            <GlassCard className="p-3 sm:p-4 hover:scale-[1.03] transition-transform cursor-default">
-              <div
-                className={`w-8 h-8 rounded-xl bg-gradient-to-br ${s.gradient} grid place-items-center text-white shadow-md mb-2`}
-              >
-                <Icon size={16} />
-              </div>
-              <div className="text-xl sm:text-2xl font-bold tabular-nums">{s.value}</div>
-              <div className="text-[10px] sm:text-xs opacity-70 mt-0.5">{s.label}</div>
-            </GlassCard>
+            <Link href={s.href} className="block group">
+              <GlassCard className="p-3 sm:p-4 group-hover:scale-[1.03] group-hover:shadow-glow transition-all">
+                <div
+                  className={`w-8 h-8 rounded-xl bg-gradient-to-br ${s.gradient} grid place-items-center text-white shadow-md mb-2 group-hover:scale-105 transition-transform`}
+                >
+                  <Icon size={16} />
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">{s.value}</div>
+                <div className="text-[10px] sm:text-xs opacity-70 mt-0.5 truncate">{s.label}</div>
+              </GlassCard>
+            </Link>
           </motion.div>
         );
       })}
