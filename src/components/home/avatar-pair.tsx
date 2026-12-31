@@ -119,7 +119,7 @@ function PersonCard({
           style={{ color: status.color }}
         >
           <span className="text-xs">{status.emoji}</span>
-          <span className="text-zinc-700 dark:text-zinc-100">
+          <span className="text-zinc-800">
             {statusText || (locale === "zh" ? status.zh : status.en)}
           </span>
         </motion.div>

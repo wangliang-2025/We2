@@ -250,10 +250,10 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
             maxLength={200}
             placeholder={
               en
-                ? "Search chats, diaries, photos, events, Q&A, wishes…"
-                : "搜索悄悄话、日记、照片、日程、问答、心愿或足迹…"
+                ? "Search chats, diaries, photos, events…"
+                : "搜索悄悄话、日记、照片、日程或心愿…"
             }
-            className="flex-1 min-w-0 bg-transparent outline-none text-base sm:text-lg font-medium placeholder:opacity-40"
+            className="flex-1 min-w-0 bg-transparent outline-none text-base font-medium placeholder:opacity-55"
           />
           {query && (
             <button

@@ -116,22 +116,26 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
 
   return (
     <aside className="hidden lg:flex fixed top-0 left-0 bottom-0 w-64 p-4 z-30 flex-col">
-      <div className="glass glass-highlight rounded-3xl p-4 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-2xl bg-macaron-warm dark:bg-white/10 grid place-items-center shadow-glow shrink-0">
-          <Heart className="text-rose-400 animate-heart-beat" size={22} />
-        </div>
-        <div className="min-w-0">
-          <div className="font-bold text-base truncate text-gradient-warm">{t("app.name")}</div>
-          <div className="text-xs opacity-70 truncate">{t("app.tagline")}</div>
+      <div className="glass glass-highlight rounded-3xl p-4 space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-macaron-warm dark:bg-white/10 grid place-items-center shadow-glow shrink-0">
+            <Heart className="text-rose-400 animate-heart-beat" size={22} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-bold text-base leading-tight text-gradient-warm">{t("app.name")}</div>
+            <div className="text-[11px] opacity-70 truncate mt-0.5">{t("app.tagline")}</div>
+          </div>
         </div>
         <button
+          type="button"
           onClick={onSearch}
           aria-label={t("common.search")}
           title={`${t("common.search")} (⌘K / Ctrl+K)`}
-          className="p-1.5 ml-auto rounded-lg opacity-70 hover:opacity-100 hover:bg-white/40 dark:hover:bg-white/10 inline-flex items-center gap-1 transition-all shrink-0"
+          className="w-full px-3 py-1.5 rounded-2xl glass-light hover:bg-white/55 dark:hover:bg-white/15 flex items-center gap-2 text-xs opacity-75 hover:opacity-100 transition-all"
         >
-          <Search size={15} />
-          <kbd className="text-[10px] opacity-65 font-sans">⌘K</kbd>
+          <Search size={13} className="shrink-0" />
+          <span className="truncate flex-1 text-left">{t("common.search")}…</span>
+          <kbd className="text-[10px] opacity-65 font-sans px-1.5 py-0.5 rounded-md bg-white/40 dark:bg-white/10">⌘K</kbd>
         </button>
       </div>
 
@@ -297,8 +301,8 @@ export function MoreNavMobile() {
 
   return (
     <div className="lg:hidden min-w-0 flex-1">
-      <div className="glass glass-highlight rounded-3xl p-2.5">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar scroll-fade-x pr-5">
+      <div className="glass glass-highlight rounded-3xl p-2">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar scroll-fade-x px-1 pr-6 scroll-px-3">
           {moreItems.map((it) => {
             const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
             const Icon = it.icon;

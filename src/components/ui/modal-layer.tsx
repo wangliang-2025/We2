@@ -42,7 +42,14 @@ export function ModalLayer({ children, className, onClose, busy = false }: {
       const target = node.querySelector<HTMLElement>("[data-initial-focus]") ?? node;
       target.focus({ preventScroll: true });
     }
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.isComposing && !busy) {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onWindowKey);
     return () => {
+      window.removeEventListener("keydown", onWindowKey);
       if (--openCount === 0) {
         document.body.style.overflow = previousOverflow;
         if (previous instanceof HTMLElement && previous.isConnected && node.contains(document.activeElement)) {
@@ -50,7 +57,7 @@ export function ModalLayer({ children, className, onClose, busy = false }: {
         }
       }
     };
-  }, [present]);
+  }, [present, busy, onClose]);
 
   if (typeof document === "undefined") return null;
   return createPortal(

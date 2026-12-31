@@ -816,11 +816,11 @@ function MessageBubble({
     >
       <div className={cn("flex items-end gap-1.5 w-full", mine ? "justify-end" : "justify-start")}>
         {mine && (
-          <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
-            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
-            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
-            <button type="button" onClick={onDelete} title={en ? "Delete" : "删除"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:text-rose-500"><Trash2 size={12} /></button>
+          <div className="hidden sm:flex items-center gap-0.5 glass-light rounded-full px-1 py-0.5 shadow-sm opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
+            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Reply size={12} /></button>
+            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Bookmark size={12} /></button>
+            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Copy size={12} /></button>}
+            <button type="button" onClick={onDelete} title={en ? "Delete" : "删除"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:text-rose-500"><Trash2 size={12} /></button>
           </div>
         )}
         <div
@@ -883,10 +883,10 @@ function MessageBubble({
           )}
         </div>
         {!mine && (
-          <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
-            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Reply size={12} /></button>
-            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Bookmark size={12} /></button>
-            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"><Copy size={12} /></button>}
+          <div className="hidden sm:flex items-center gap-0.5 glass-light rounded-full px-1 py-0.5 shadow-sm opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity mb-1">
+            <button type="button" onClick={onQuote} title={en ? "Quote" : "引用"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Reply size={12} /></button>
+            <button type="button" onClick={onFavorite} title={en ? "Save" : "收藏"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Bookmark size={12} /></button>
+            {!image && !audio && <button type="button" onClick={onCopy} title={en ? "Copy" : "复制"} className="p-1 rounded-full hover:bg-white/60 dark:hover:bg-white/15 opacity-80 hover:opacity-100"><Copy size={12} /></button>}
           </div>
         )}
       </div>

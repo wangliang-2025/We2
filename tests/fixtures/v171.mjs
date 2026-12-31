@@ -94,4 +94,12 @@ export async function checkV171(t, { client, url }) {
     assert.ok((await a.call("habits")).items.some(h => h.id === habit.id && h.myDoneToday === true));
     assert.ok((await a.call("savings")).some(g => g.id === goal.id && g.totalCents === 1314));
   });
+
+  await t.test("T171-4: 认证接口密码上限（>128 位拒绝）与昵称超长校验", async () => {
+    const hugePwd = "a".repeat(129);
+    await a.call("auth/register", { email: "huge@example.com", password: hugePwd, name: "ok" }, "POST", 400);
+    await a.call("auth/register", { email: "longname@example.com", password: "valid-password", name: "x".repeat(41) }, "POST", 400);
+    await a.call("auth/login", { email: "v171-a@example.com", password: hugePwd }, "POST", 401);
+    await a.call("auth/change-password", { oldPassword: password, newPassword: hugePwd }, "POST", 400);
+  });
 }

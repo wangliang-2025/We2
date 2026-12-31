@@ -455,17 +455,18 @@ function SavingsSection() {
     if (!Number.isFinite(yuan) || yuan <= 0 || busy) return;
     setBusy(true);
     try {
+      const amountCents = Math.round(yuan * 100);
       await request(`/api/savings/${goalId}`, {
         method: "POST",
         body: JSON.stringify({
-          amountCents: Math.round(yuan * 100),
+          amountCents,
           note: yuanOverride ? undefined : depNote.trim() || undefined,
         }),
       });
       setDepNote("");
       setDepositGoalId(null);
       await load();
-      toast("success", en ? `Saved ¥${yuan}!` : `成功存入 ¥${yuan} 🪙`);
+      toast("success", en ? `Saved ${formatYuan(amountCents)}!` : `成功存入 ${formatYuan(amountCents)} 🪙`);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : en ? "Failed" : "存入失败");
     } finally {

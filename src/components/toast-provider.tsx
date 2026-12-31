@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast: addToast }}>
       {children}
-      <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[200] flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-sm">
+      <div className="fixed bottom-24 lg:bottom-auto lg:top-5 left-1/2 -translate-x-1/2 lg:left-auto lg:right-6 lg:translate-x-0 z-[200] flex flex-col items-center lg:items-end gap-2 pointer-events-none px-4 lg:px-0 w-full max-w-sm">
         <AnimatePresence>
           {toasts.map((t) => {
             const Icon = t.type === "error" ? AlertCircle : t.type === "success" ? CheckCircle : Info;
