@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
-      const { partnerOnline, disconnect } = connect(coupleId, myId);
+      const { partnerOnline, disconnect } = connect(coupleId, myId, () => cleanup?.());
       const safeEnqueue = (chunk: Uint8Array) => {
         if (closed) return;
         try { controller.enqueue(chunk); } catch { cleanup?.(); }

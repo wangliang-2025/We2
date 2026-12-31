@@ -20,6 +20,13 @@ const nextConfig = {
         ],
       },
       {
+        source: "/api/uploads/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-cache" },
+          { key: "Vary", value: "Cookie" },
+        ],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },

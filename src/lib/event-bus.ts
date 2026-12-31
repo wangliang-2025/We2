@@ -1,5 +1,5 @@
-// 简单的按 coupleId 分频道的内存事件总线
-// 单实例部署足够；多实例需要 Redis pub/sub
+// 按 coupleId 分频道的内存事件总线，内置单用户并发连接上限保护。
+// 单实例部署足够；多实例需要 Redis pub/sub。
 
 export type RealtimeEvent = {
   type:
@@ -20,27 +20,49 @@ export type RealtimeEvent = {
 };
 
 type Listener = (event: RealtimeEvent) => void;
+type ConnectionHandle = { evict: () => void };
 
-// coupleId → Set<listener>
+const MAX_SSE_PER_USER = 6;
+
 const shared = globalThis as typeof globalThis & {
   loveChannels?: Map<string, Set<Listener>>;
-  lovePresence?: Map<string, Map<string, number>>;
+  lovePresence?: Map<string, Map<string, ConnectionHandle[]>>;
 };
-const channels = shared.loveChannels ??= new Map<string, Set<Listener>>();
-const presence = shared.lovePresence ??= new Map<string, Map<string, number>>();
+const channels = (shared.loveChannels ??= new Map<string, Set<Listener>>());
+const presence = (shared.lovePresence ??= new Map<string, Map<string, ConnectionHandle[]>>());
 
-export function connect(coupleId: string, userId: string) {
-  const users = presence.get(coupleId) ?? new Map<string, number>();
+export function connect(coupleId: string, userId: string, evict?: () => void) {
+  const users = presence.get(coupleId) ?? new Map<string, ConnectionHandle[]>();
   presence.set(coupleId, users);
-  const previous = users.get(userId) ?? 0;
-  users.set(userId, previous + 1);
-  if (!previous) publish(coupleId, { type: "status", actorId: userId, payload: { online: true } });
+  const handles = users.get(userId) ?? [];
+  const wasOffline = handles.length === 0;
+  const handle: ConnectionHandle = { evict: evict ?? (() => {}) };
+  handles.push(handle);
+  users.set(userId, handles);
+
+  // 超出单用户并发连接上限时，主动回收最早建立的连接以释放句柄与定时器。
+  while (handles.length > MAX_SSE_PER_USER) {
+    const oldest = handles.shift();
+    if (oldest && oldest !== handle) {
+      try {
+        oldest.evict();
+      } catch {}
+    }
+  }
+
+  if (wasOffline) publish(coupleId, { type: "status", actorId: userId, payload: { online: true } });
+
+  let disconnected = false;
   return {
     partnerOnline: users.size > 1,
     disconnect() {
-      const remaining = (users.get(userId) ?? 1) - 1;
-      if (remaining) users.set(userId, remaining);
-      else {
+      if (disconnected) return;
+      disconnected = true;
+      const list = users.get(userId);
+      if (!list) return;
+      const idx = list.indexOf(handle);
+      if (idx >= 0) list.splice(idx, 1);
+      if (!list.length) {
         users.delete(userId);
         if (!users.size) presence.delete(coupleId);
         publish(coupleId, { type: "status", actorId: userId, payload: { online: false } });
