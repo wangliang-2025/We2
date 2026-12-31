@@ -18,6 +18,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
+import { fireCelebration } from "@/components/celebration";
 import { request } from "@/lib/api-client";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -176,6 +177,7 @@ function HabitsSection() {
 
   const toggleToday = async (id: string) => {
     if (busyId) return;
+    const prev = data?.items.find((x) => x.id === id);
     setBusyId(id);
     try {
       const res = await request<{ checked: boolean }>(`/api/habits/${id}`, {
@@ -183,7 +185,14 @@ function HabitsSection() {
         body: JSON.stringify({}),
       });
       await load();
-      if (res.checked) toast("success", en ? "Checked in for today! ✨" : "今日打卡完成 ✨");
+      if (res.checked) {
+        if (prev?.partnerDoneToday) {
+          fireCelebration("hearts");
+          toast("success", en ? "Both checked in today! 💕" : "今天双人默契打卡达成啦 💕");
+        } else {
+          toast("success", en ? "Checked in for today! ✨" : "今日打卡完成 ✨");
+        }
+      }
     } catch (err) {
       toast("error", err instanceof Error ? err.message : en ? "Failed" : "打卡失败");
     } finally {
@@ -453,6 +462,7 @@ function SavingsSection() {
   const addDeposit = async (goalId: string, yuanOverride?: number) => {
     const yuan = yuanOverride ?? Number(depYuan);
     if (!Number.isFinite(yuan) || yuan <= 0 || busy) return;
+    const prevGoal = goals?.find((g) => g.id === goalId);
     setBusy(true);
     try {
       const amountCents = Math.round(yuan * 100);
@@ -466,7 +476,12 @@ function SavingsSection() {
       setDepNote("");
       setDepositGoalId(null);
       await load();
-      toast("success", en ? `Saved ${formatYuan(amountCents)}!` : `成功存入 ${formatYuan(amountCents)} 🪙`);
+      if (prevGoal && prevGoal.totalCents < prevGoal.targetCents && prevGoal.totalCents + amountCents >= prevGoal.targetCents) {
+        fireCelebration("gold");
+        toast("success", en ? `Goal reached! Saved ${formatYuan(amountCents)} 🎉` : `🎉 存钱罐 100% 达成！存入 ${formatYuan(amountCents)}`);
+      } else {
+        toast("success", en ? `Saved ${formatYuan(amountCents)}!` : `成功存入 ${formatYuan(amountCents)} 🪙`);
+      }
     } catch (err) {
       toast("error", err instanceof Error ? err.message : en ? "Failed" : "存入失败");
     } finally {

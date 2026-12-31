@@ -4,7 +4,7 @@
 
 **一个属于你们两个人的私密花园 · A Private Space Just for Two**
 
-[![Version](https://img.shields.io/badge/version-v1.8.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.8.0)
+[![Version](https://img.shields.io/badge/version-v1.9.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.9.0)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-SQLite-2d3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
@@ -169,7 +169,14 @@ tests/                # 覆盖 V1.3.0 → V1.5.0 的端到端集成测试套件
 
 ## 📋 版本更新记录
 
-### V1.8.0（当前版本）· 恋爱地图全面重构：60fps 3D 矢量地球 + 治愈系手账点亮双模式
+### V1.9.0（当前版本）· 氛围皮肤换装、甜蜜礼花动效、移动导航减负与时光轴中轴线重构
+- **4 套马卡龙氛围皮肤一键换装**：新增 **樱花蜜桃 / 海盐薄荷 / 紫罗兰梦境 / 焦糖奶油** 4 套深浅双模主题皮肤（全局背景渐变、浮动光球、马卡龙按钮与暖色渐变文字实时联动），支持设置页预览切换与导航栏一键快切。
+- **零依赖轻量礼花 / 爱心庆祝动效**：新增 60fps Canvas 庆祝粒子引擎（自动尊重系统减弱动效设置），在**心愿勾选达成、存钱罐 100% 满额、双人今日默契打卡全完成、纪念日当天**自动绽放柔和礼花与爱心。
+- **移动端 / 窄屏导航彻底减负**：移除顶部容易裁切的横向胶囊栏，精简为清爽顶栏；底部第 5 格升级为**液态玻璃「更多」抽屉宫格**，一键展开全部 10 个子空间、皮肤快切、中英切换与隐私锁屏。
+- **恋爱时光轴升级为发光时间中轴线**：全新渐变垂直中轴、年月里程碑胶囊、分类型彩色图标节点、照片大图悬停微缩放，以及实时关键词检索与一键重置筛选。
+- **深色模式残余清零**：补全吐槽墙统计卡深色渐变及全站 32 处弹窗/切换按钮深色模式悬停态，彻底消除暗黑悬停泛白。
+
+### V1.8.0 · 恋爱地图全面重构：60fps 3D 矢量地球 + 治愈系手账点亮双模式
 - **60fps WebGL 矢量地图 & 3D 地球仪**：全面替换 Leaflet 为 MapLibre GL JS GPU 渲染引擎，支持 3D 地球投影（配晨光马卡龙 / 午夜星空气氛背景）与平面视角一键切换；内置 **奶油矢量（自定义马卡龙配色）、柔光旅行、午夜星空（暗黑模式自动跟随）、国内极速（高德高清中文直连 + 超时自动兜底）** 4 套免 Key 画风。
 - **纯本地治愈系「手账点亮」模式**：内置精简中国 34 省级行政区与世界 170+ 国家矢量版图，**零外网依赖秒开**，按坐标与地名自动点亮去过的省份/国家并展示进度条，支持平滑缩放拖拽与直接落钉。
 - **情侣足迹精修与智能搜索**：新增按时间串联的发光贝塞尔**足迹航线**与**共同足迹里程（km）**统计；全面替换原生弹窗与控件为液态玻璃悬浮控件、呼吸光晕气泡针与底部玻璃详情卡；支持卡片与地图 `flyTo` 丝滑联动、全屏沉浸查看；新增 `GET /api/places/search` 鉴权地名搜索（内置 100+ 浪漫城市词典 + Open-Meteo 地理编码），新增/编辑地点可直接自动定位与修改/清除坐标；集成测试增至 **83 项**。

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SideNav, MobileNav, MoreNavMobile, ThemeQuickToggle } from "@/components/layout/nav";
+import { SideNav, MobileNav, ThemeQuickToggle, PaletteQuickToggle } from "@/components/layout/nav";
 import { useI18n } from "@/i18n";
 import { SearchModal } from "@/components/search-modal";
-import { ArrowUp, Search } from "lucide-react";
+import { CelebrationCanvas } from "@/components/celebration";
+import { ArrowUp, Heart, Search } from "lucide-react";
 import { ModalPresence } from "@/components/ui/modal-layer";
 
 const PUBLIC_PATHS = ["/login", "/register", "/join", "/offline"];
@@ -39,6 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <main className="min-h-dvh grid place-items-center px-4 pb-4 pt-16">
         <div className="absolute right-4 top-4 flex items-center gap-2">
+          <PaletteQuickToggle className="glass glass-highlight rounded-full p-2.5" />
           <ThemeQuickToggle className="glass glass-highlight rounded-full p-2.5" />
           <button className="btn-glass text-xs" onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
             {locale === "zh" ? "English" : "中文"}
@@ -51,24 +54,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <CelebrationCanvas />
       <SideNav onSearch={() => setSearchOpen(true)} />
       <main className="lg:pl-64 min-h-dvh">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">
-          <div className="flex items-center gap-2 mb-3 lg:hidden">
-            <MoreNavMobile />
-            <ThemeQuickToggle className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0" />
-            <button
-              aria-label={t("common.search")}
-              onClick={() => setSearchOpen(true)}
-              className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 lg:pb-10">
+          {/* Compact clean mobile/tablet top bar (replaces cramped horizontal pill strip) */}
+          <div className="flex items-center justify-between gap-2 mb-4 lg:hidden">
+            <Link
+              href="/"
+              className="glass glass-highlight rounded-2xl px-3 py-2 inline-flex items-center gap-2"
             >
-              <Search size={16} className="opacity-70" />
-            </button>
+              <Heart size={16} className="text-rose-400 animate-heart-beat shrink-0" />
+              <span className="font-bold text-sm text-gradient-warm">{t("app.name")}</span>
+            </Link>
+            <div className="flex items-center gap-1.5">
+              <PaletteQuickToggle className="p-2.5 rounded-2xl glass glass-highlight" />
+              <ThemeQuickToggle className="p-2.5 rounded-2xl glass glass-highlight" />
+              <button
+                aria-label={t("common.search")}
+                onClick={() => setSearchOpen(true)}
+                className="p-2.5 rounded-2xl glass glass-highlight hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
+              >
+                <Search size={16} className="opacity-75" />
+              </button>
+            </div>
           </div>
           {children}
         </div>
       </main>
-      <MobileNav />
+      <MobileNav onSearch={() => setSearchOpen(true)} />
       {showTop && (
         <button
           type="button"

@@ -13,6 +13,7 @@ import { store, type Wish } from "@/lib/storage";
 import { ListChecks, Plus, Pencil, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn, formatDate } from "@/lib/utils";
+import { fireCelebration } from "@/components/celebration";
 import { api } from "@/lib/api-client";
 import { useRef } from "react";
 
@@ -122,7 +123,12 @@ export default function WishlistPage() {
                 >
                   <motion.button
                     aria-label={t(w.done ? "common.undoComplete" : "common.complete")} aria-pressed={w.done}
-                    onClick={() => store.wishes.update(w.id, { done: !w.done })}
+                    onClick={async () => {
+                      const nextDone = !w.done;
+                      if (await store.wishes.update(w.id, { done: nextDone }) && nextDone) {
+                        fireCelebration("confetti");
+                      }
+                    }}
                     whileTap={{ scale: 0.85 }}
                     className={cn(
                       "flex-shrink-0 w-10 h-10 rounded-2xl grid place-items-center transition-all bg-gradient-to-br shadow-md relative",
@@ -269,7 +275,7 @@ function NewWishModal({ initial, categoryFilter, onSaved, onClose }: {
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-lg">{initial ? t("common.edit") : t("wishlist.add")}</h2>
-          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>

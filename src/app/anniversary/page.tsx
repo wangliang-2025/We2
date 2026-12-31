@@ -9,6 +9,7 @@ import { SharedCalendar } from "@/components/calendar/shared-calendar";
 import { useI18n } from "@/i18n";
 import { useToast, useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
+import { fireCelebration } from "@/components/celebration";
 import { store, type Anniversary } from "@/lib/storage";
 import { request } from "@/lib/api-client";
 import { CalendarDays, CalendarHeart, Plus, Pencil, Trash2, X, Sparkles, Loader2, Copy } from "lucide-react";
@@ -47,6 +48,17 @@ export default function AnniversaryPage() {
   const sorted = [...items]
     .map(a => ({ ...a, _days: daysBetween(nextOccurrence(a)) }))
     .sort((a, b) => Number(a._days < 0) - Number(b._days < 0) || Math.abs(a._days) - Math.abs(b._days));
+
+  const hasTodayAnniversary = sorted.some((a) => a._days === 0);
+  useEffect(() => {
+    if (!hasTodayAnniversary) return;
+    try {
+      if (sessionStorage.getItem("we2_anniv_celebrated")) return;
+      sessionStorage.setItem("we2_anniv_celebrated", "1");
+    } catch {}
+    const timer = setTimeout(() => fireCelebration("hearts"), 380);
+    return () => clearTimeout(timer);
+  }, [hasTodayAnniversary]);
 
   const remove = async (id: string) => {
     if (await askConfirm(t("anniversary.deleteConfirm"))) {
@@ -337,7 +349,7 @@ function NewAnniversaryModal({ initial, onClose }: { initial: Partial<Anniversar
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-lg">{initial.id ? t("common.edit") : t("anniversary.add")}</h2>
-          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>
