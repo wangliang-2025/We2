@@ -1,4 +1,4 @@
-import { messageImage } from "@/lib/media";
+import { messagePreview } from "@/lib/media";
 import { attachReplyMeta } from "@/lib/messages-meta";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
       payload: {
         id: msg.id,
         clientMessageId: msg.clientMessageId ?? undefined,
-        preview: messageImage(msg.text) ? "[图片]" : msg.text.slice(0, 50),
+        preview: messagePreview(msg.text, 50),
       },
     });
     // 异步通知对方（不阻塞响应）
@@ -220,7 +220,7 @@ export async function POST(req: NextRequest) {
       "message",
       {
         title: `${me.name} 发消息了`,
-        body: messageImage(msg.text) ? "[图片]" : msg.text.slice(0, 80),
+        body: messagePreview(msg.text, 80),
         tag: "message",
         url: "/chat",
       },

@@ -1,6 +1,6 @@
 import type { Message } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { messageImage } from "@/lib/media";
+import { messageImage, messagePreview } from "@/lib/media";
 
 export type ReplyPreview = {
   id: string;
@@ -21,7 +21,7 @@ export function formatReplyPreview(target: Pick<Message, "id" | "authorId" | "te
     available: true,
     authorId: target.authorId,
     isImage,
-    preview: isImage ? "[图片]" : target.text.replace(/\s+/g, " ").trim().slice(0, 120),
+    preview: messagePreview(target.text, 120),
   };
 }
 

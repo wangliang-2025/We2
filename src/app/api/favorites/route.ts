@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { ApiError, apiHandler, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { messageImage } from "@/lib/media";
+import { messageImage, messagePreview } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
           continue;
         }
         const isImage = Boolean(messageImage(m.text));
-        const preview = isImage ? "[图片]" : m.text.slice(0, 200);
+        const preview = messagePreview(m.text, 200);
         if (q && !m.text.toLowerCase().includes(q) && !preview.toLowerCase().includes(q)) continue;
         results.push({
           id: f.id,

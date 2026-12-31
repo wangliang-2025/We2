@@ -52,6 +52,8 @@ export async function GET(req: NextRequest, { params }: { params: { path: string
       "Cache-Control": "private, no-cache",
       Vary: "Cookie",
       "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": "inline",
     };
 
     const range = req.headers.get("range");
