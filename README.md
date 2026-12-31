@@ -4,7 +4,7 @@
 
 **一个属于你们两个人的私密花园 · A Private Space Just for Two**
 
-[![Version](https://img.shields.io/badge/version-v1.5.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.5.0)
+[![Version](https://img.shields.io/badge/version-v1.5.1-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.5.1)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-SQLite-2d3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
@@ -138,7 +138,7 @@ npm run build
 
 ## 🧪 开发验证与回归测试
 
-项目内置 67 项全链路集成测试（启动真实 production standalone 服务与临时 SQLite，结束后自动清理）：
+项目内置 71 项全链路集成测试（启动真实 production standalone 服务与临时 SQLite，结束后自动清理）：
 
 ```bash
 npm run lint
@@ -169,7 +169,12 @@ tests/                # 覆盖 V1.3.0 → V1.5.0 的端到端集成测试套件
 
 ## 📋 版本更新记录
 
-### V1.5.0（当前版本）· 桌面安装、个性化首页与月度年度回忆
+### V1.5.1（当前版本）· 零 UI 改动底层加固、性能与 CI 升级
+- **安全加固**：新增带容量上限与自动淘汰的统一限流器覆盖登录、注册、邀请码加入、恢复码重置与改密接口；`apiHandler` 增加同源 `Origin` CSRF 校验与带 `reqId` 的脱敏错误日志。
+- **性能与资源**：私有图片接口改用流式传输并增加强 `ETag` 304 复用（每次仍必经会话与归属鉴权，兼顾隐私与零字节重传）；补齐 SQLite WAL 并发 PRAGMA，单用户 SSE 连接上限保护自动回收过期句柄。
+- **备份与运维**：个人备份补齐共同日程、提醒偏好、每日问答（严守未揭晓隔离）与回忆相册；新增轻量 `GET /api/health` 探针升级 Docker 健康检查，并接入 GitHub Actions CI 自动验证构建与 71 项全链路集成测试。
+
+### V1.5.0 · 桌面安装、个性化首页与月度年度回忆
 - 完整 PWA 清单、中性马卡龙图标、严格允许列表 Service Worker、安全区与深浅色主题适配，以及 `/offline` 离线启动页与临时便签导入日记。
 - 按账号隔离的个性化首页卡片排序与显隐（隐藏卡片零请求开销、乐观锁冲突检测、键盘/触控等价排序）。
 - 全新 `/review` 月度与年度回忆详情页：按小屋时区统一统计口径、回忆相册挑选/排序/换封面、可选 AI 总结与脱敏 HTML 分享卡片本地导出。
