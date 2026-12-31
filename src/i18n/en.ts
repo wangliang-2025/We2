@@ -7,6 +7,7 @@ export const en: Dict = {
   },
   nav: {
     home: "Home",
+    timeline: "Timeline",
     album: "Album",
     diary: "Diary",
     chat: "Chat",
@@ -14,9 +15,13 @@ export const en: Dict = {
     wishlist: "Wishes",
     map: "Map",
     mood: "Mood",
+    review: "Review",
     settings: "Settings",
     games: "Fun",
     complaint: "Gripes",
+    groupDaily: "Daily",
+    groupMoments: "Moments",
+    groupMore: "More",
   },
   avatar: {
     editMine: "My Status",
@@ -84,6 +89,7 @@ export const en: Dict = {
     miss: "Miss you",
     missSent: "Sent to your love",
     onlineNow: "Online now",
+    offlineNow: "Offline",
     lastActive: "Last active",
   },
   album: {

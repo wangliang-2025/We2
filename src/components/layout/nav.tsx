@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useI18n, type Locale } from "@/i18n";
+import { useTheme, type ThemeMode } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 import { store } from "@/lib/storage";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Home,
+  Clock,
   Image as ImageIcon,
   BookHeart,
   MessagesSquare,
@@ -15,12 +18,16 @@ import {
   ListChecks,
   MapPinned,
   Smile,
+  BarChart3,
   Settings,
   Sparkles,
   Heart,
   Languages,
   Search,
   Megaphone,
+  Sun,
+  Moon,
+  Monitor,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,21 +36,66 @@ type Item = {
   icon: LucideIcon;
   label: string;
   key: string;
+  group: "daily" | "moments" | "more";
 };
 
 const items: Item[] = [
-  { href: "/", icon: Home, label: "nav.home", key: "home" },
-  { href: "/album", icon: ImageIcon, label: "nav.album", key: "album" },
-  { href: "/diary", icon: BookHeart, label: "nav.diary", key: "diary" },
-  { href: "/chat", icon: MessagesSquare, label: "nav.chat", key: "chat" },
-  { href: "/complaint", icon: Megaphone, label: "nav.complaint", key: "complaint" },
-  { href: "/anniversary", icon: CalendarHeart, label: "nav.anniversary", key: "anniversary" },
-  { href: "/wishlist", icon: ListChecks, label: "nav.wishlist", key: "wishlist" },
-  { href: "/map", icon: MapPinned, label: "nav.map", key: "map" },
-  { href: "/mood", icon: Smile, label: "nav.mood", key: "mood" },
-  { href: "/games", icon: Sparkles, label: "nav.games", key: "games" },
-  { href: "/settings", icon: Settings, label: "nav.settings", key: "settings" },
+  { href: "/", icon: Home, label: "nav.home", key: "home", group: "daily" },
+  { href: "/timeline", icon: Clock, label: "nav.timeline", key: "timeline", group: "daily" },
+  { href: "/album", icon: ImageIcon, label: "nav.album", key: "album", group: "daily" },
+  { href: "/diary", icon: BookHeart, label: "nav.diary", key: "diary", group: "daily" },
+  { href: "/chat", icon: MessagesSquare, label: "nav.chat", key: "chat", group: "daily" },
+  { href: "/anniversary", icon: CalendarHeart, label: "nav.anniversary", key: "anniversary", group: "moments" },
+  { href: "/wishlist", icon: ListChecks, label: "nav.wishlist", key: "wishlist", group: "moments" },
+  { href: "/map", icon: MapPinned, label: "nav.map", key: "map", group: "moments" },
+  { href: "/mood", icon: Smile, label: "nav.mood", key: "mood", group: "moments" },
+  { href: "/complaint", icon: Megaphone, label: "nav.complaint", key: "complaint", group: "moments" },
+  { href: "/review", icon: BarChart3, label: "nav.review", key: "review", group: "more" },
+  { href: "/games", icon: Sparkles, label: "nav.games", key: "games", group: "more" },
+  { href: "/settings", icon: Settings, label: "nav.settings", key: "settings", group: "more" },
 ];
+
+const navGroups: { id: Item["group"]; labelKey: string }[] = [
+  { id: "daily", labelKey: "nav.groupDaily" },
+  { id: "moments", labelKey: "nav.groupMoments" },
+  { id: "more", labelKey: "nav.groupMore" },
+];
+
+const THEME_CYCLE: ThemeMode[] = ["light", "dark", "auto"];
+
+export function ThemeQuickToggle({ className }: { className?: string }) {
+  const { locale } = useI18n();
+  const { theme, setTheme } = useTheme();
+  const en = locale === "en";
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
+  const label =
+    theme === "light"
+      ? en ? "Light theme (click for Dark)" : "浅色主题（点击切换深色）"
+      : theme === "dark"
+        ? en ? "Dark theme (click for Auto)" : "深色主题（点击跟随系统）"
+        : en ? "Auto theme (click for Light)" : "跟随系统（点击切换浅色）";
+
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(next)}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "p-2 rounded-xl hover:bg-white/40 dark:hover:bg-white/10 transition-colors inline-flex items-center justify-center",
+        className
+      )}
+    >
+      {theme === "light" ? (
+        <Sun size={15} className="text-amber-500" />
+      ) : theme === "dark" ? (
+        <Moon size={15} className="text-purple-300" />
+      ) : (
+        <Monitor size={15} className="opacity-75" />
+      )}
+    </button>
+  );
+}
 
 export function SideNav({ onSearch }: { onSearch: () => void }) {
   const pathname = usePathname();
@@ -52,8 +104,8 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
 
   return (
     <aside className="hidden lg:flex fixed top-0 left-0 bottom-0 w-64 p-4 z-30 flex-col">
-      <div className="glass glass-highlight rounded-3xl p-5 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-2xl bg-macaron-warm grid place-items-center shadow-glow">
+      <div className="glass glass-highlight rounded-3xl p-4 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-2xl bg-macaron-warm dark:bg-white/10 grid place-items-center shadow-glow shrink-0">
           <Heart className="text-rose-400 animate-heart-beat" size={22} />
         </div>
         <div className="min-w-0">
@@ -64,52 +116,68 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
           onClick={onSearch}
           aria-label={t("common.search")}
           title={`${t("common.search")} (⌘K / Ctrl+K)`}
-          className="p-1.5 ml-auto rounded-lg opacity-70 hover:opacity-100 hover:bg-white/40 inline-flex items-center gap-1 transition-all"
+          className="p-1.5 ml-auto rounded-lg opacity-70 hover:opacity-100 hover:bg-white/40 dark:hover:bg-white/10 inline-flex items-center gap-1 transition-all shrink-0"
         >
-          <Search size={16} />
+          <Search size={15} />
           <kbd className="text-[10px] opacity-65 font-sans">⌘K</kbd>
         </button>
       </div>
 
-      <nav className="glass glass-highlight rounded-3xl p-3 mt-4 flex-1 overflow-y-auto no-scrollbar">
-        <ul className="space-y-1">
-          {items.map((it) => {
-            const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
-            const Icon = it.icon;
-            return (
-              <li key={it.key}>
-                <Link
-                  href={it.href}
-                  className={cn(
-                    "flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-medium transition-all relative overflow-hidden",
-                    active
-                      ? "text-white shadow-glow"
-                      : "hover:bg-white/40 dark:hover:bg-white/10"
-                  )}
-                >
-                  {active && (
-                    <span className="absolute inset-0 -z-10 bg-gradient-to-r from-rose-400 via-pink-400 to-purple-400 opacity-90" />
-                  )}
-                  <Icon size={18} strokeWidth={2.2} />
-                  <span>{t(it.label)}</span>
-                  {it.key === "chat" && unread > 0 && (
-                    <span className="ml-auto rounded-full bg-rose-500 text-white text-xs px-1.5">{unread > 99 ? "99+" : unread}</span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav className="glass glass-highlight rounded-3xl p-3 mt-3.5 flex-1 overflow-y-auto no-scrollbar space-y-3">
+        {navGroups.map((grp, gIdx) => {
+          const groupItems = items.filter((it) => it.group === grp.id);
+          return (
+            <div key={grp.id} className={cn(gIdx > 0 && "pt-2.5 border-t border-white/30 dark:border-white/10")}>
+              <div className="px-3 pb-1.5 text-[10px] font-semibold tracking-wider uppercase opacity-45">
+                {t(grp.labelKey)}
+              </div>
+              <ul className="space-y-0.5">
+                {groupItems.map((it) => {
+                  const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
+                  const Icon = it.icon;
+                  return (
+                    <li key={it.key}>
+                      <Link
+                        href={it.href}
+                        className={cn(
+                          "flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-colors relative overflow-hidden",
+                          active
+                            ? "text-white"
+                            : "hover:bg-white/40 dark:hover:bg-white/10"
+                        )}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="side-nav-pill"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                            className="absolute inset-0 -z-10 rounded-2xl bg-gradient-to-r from-rose-400 via-pink-400 to-purple-400 opacity-95 shadow-glow"
+                          />
+                        )}
+                        <Icon size={17} strokeWidth={2.2} />
+                        <span className="truncate">{t(it.label)}</span>
+                        {it.key === "chat" && unread > 0 && (
+                          <span className="ml-auto rounded-full bg-rose-500 text-white text-[11px] font-semibold px-1.5 leading-5 shadow-sm">
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </nav>
 
-      <div className="glass glass-highlight rounded-3xl p-3 mt-4 flex items-center gap-2">
-        <Languages size={16} className="opacity-70 ml-2" />
+      <div className="glass glass-highlight rounded-3xl p-2.5 mt-3.5 flex items-center gap-1.5">
+        <Languages size={15} className="opacity-65 ml-1.5 shrink-0" />
         <button
           onClick={() => setLocale("zh")}
           className={cn(
-            "flex-1 py-2 rounded-xl text-xs font-medium transition-all",
+            "flex-1 py-1.5 rounded-xl text-xs font-medium transition-all",
             locale === "zh"
-              ? "bg-white/70 dark:bg-white/15 shadow-sm"
+              ? "bg-white/75 dark:bg-white/15 shadow-sm"
               : "opacity-60 hover:opacity-100"
           )}
         >
@@ -118,14 +186,16 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
         <button
           onClick={() => setLocale("en" as Locale)}
           className={cn(
-            "flex-1 py-2 rounded-xl text-xs font-medium transition-all",
+            "flex-1 py-1.5 rounded-xl text-xs font-medium transition-all",
             locale === "en"
-              ? "bg-white/70 dark:bg-white/15 shadow-sm"
+              ? "bg-white/75 dark:bg-white/15 shadow-sm"
               : "opacity-60 hover:opacity-100"
           )}
         >
-          English
+          EN
         </button>
+        <div className="w-px h-4 bg-white/40 dark:bg-white/15 mx-0.5" />
+        <ThemeQuickToggle />
       </div>
     </aside>
   );
@@ -162,12 +232,16 @@ export function MobileNav() {
               key={it.key}
               href={it.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-2xl transition-all relative",
+                "flex flex-col items-center justify-center gap-0.5 px-2.5 py-1.5 rounded-2xl transition-colors relative",
                 active && "text-white"
               )}
             >
               {active && (
-                <span className="absolute inset-0 -z-10 bg-gradient-to-br from-rose-400 to-purple-400 rounded-2xl shadow-glow" />
+                <motion.span
+                  layoutId="mobile-nav-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 -z-10 bg-gradient-to-br from-rose-400 to-purple-400 rounded-2xl shadow-glow"
+                />
               )}
               <div className="relative">
                 <Icon size={18} strokeWidth={2.2} />
@@ -189,32 +263,40 @@ export function MobileNav() {
 export function MoreNavMobile() {
   const pathname = usePathname();
   const { t } = useI18n();
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
   const moreItems = items.filter(
     (i) => !["home", "album", "diary", "chat", "complaint"].includes(i.key)
   );
 
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [pathname]);
+
   return (
     <div className="lg:hidden min-w-0 flex-1">
-      <div className="glass glass-highlight rounded-3xl p-3 flex gap-2 overflow-x-auto no-scrollbar">
-        {moreItems.map((it) => {
-          const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
-          const Icon = it.icon;
-          return (
-            <Link
-              key={it.key}
-              href={it.href}
-              className={cn(
-                "flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs font-medium transition-all",
-                active
-                  ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-glow"
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
-              )}
-            >
-              <Icon size={14} strokeWidth={2.4} />
-              <span>{t(it.label)}</span>
-            </Link>
-          );
-        })}
+      <div className="glass glass-highlight rounded-3xl p-2.5">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar scroll-fade-x pr-5">
+          {moreItems.map((it) => {
+            const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(it.href));
+            const Icon = it.icon;
+            return (
+              <Link
+                key={it.key}
+                ref={active ? activeRef : undefined}
+                href={it.href}
+                className={cn(
+                  "flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-medium transition-all",
+                  active
+                    ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-glow"
+                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
+                )}
+              >
+                <Icon size={14} strokeWidth={2.3} />
+                <span>{t(it.label)}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

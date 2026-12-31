@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { SideNav, MobileNav, MoreNavMobile } from "@/components/layout/nav";
+import { SideNav, MobileNav, MoreNavMobile, ThemeQuickToggle } from "@/components/layout/nav";
 import { useI18n } from "@/i18n";
 import { SearchModal } from "@/components/search-modal";
 import { ArrowUp, Search } from "lucide-react";
@@ -38,9 +38,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isPublic) {
     return (
       <main className="min-h-dvh grid place-items-center px-4 pb-4 pt-16">
-        <button className="btn-glass text-xs absolute right-4 top-4" onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
-          {locale === "zh" ? "English" : "中文"}
-        </button>
+        <div className="absolute right-4 top-4 flex items-center gap-2">
+          <ThemeQuickToggle className="glass glass-highlight rounded-full p-2.5" />
+          <button className="btn-glass text-xs" onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
+            {locale === "zh" ? "English" : "中文"}
+          </button>
+        </div>
         {children}
       </main>
     );
@@ -53,10 +56,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">
           <div className="flex items-center gap-2 mb-3 lg:hidden">
             <MoreNavMobile />
+            <ThemeQuickToggle className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0" />
             <button
               aria-label={t("common.search")}
               onClick={() => setSearchOpen(true)}
-              className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0 hover:bg-white/40 transition-colors"
+              className="p-2.5 rounded-2xl glass glass-highlight flex-shrink-0 hover:bg-white/40 dark:hover:bg-white/10 transition-colors"
             >
               <Search size={16} className="opacity-70" />
             </button>

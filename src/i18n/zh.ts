@@ -5,6 +5,7 @@ export const zh = {
   },
   nav: {
     home: "首页",
+    timeline: "时光轴",
     album: "相册",
     diary: "日记",
     chat: "悄悄话",
@@ -12,9 +13,13 @@ export const zh = {
     wishlist: "心愿",
     map: "地图",
     mood: "心情",
+    review: "回忆报告",
     settings: "设置",
     games: "游戏",
     complaint: "吐槽墙",
+    groupDaily: "日常记录",
+    groupMoments: "恋爱时光",
+    groupMore: "回顾与设置",
   },
   avatar: {
     editMine: "我的状态",
@@ -82,6 +87,7 @@ export const zh = {
     miss: "想 TA",
     missSent: "已经告诉 TA 啦",
     onlineNow: "TA 现在在线",
+    offlineNow: "TA 暂时离线",
     lastActive: "上次活跃",
   },
   album: {
