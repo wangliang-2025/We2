@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import bcrypt from "bcryptjs";
@@ -89,10 +89,30 @@ export class ApiError extends Error {
   }
 }
 
+export function assertSameOrigin() {
+  const hdrs = headers();
+  const origin = hdrs.get("origin");
+  if (!origin) return;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    throw new ApiError(403, "请求来源无效", "ORIGIN_MISMATCH");
+  }
+  const rawHost = (hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "").split(",")[0]?.trim().toLowerCase();
+  if (!rawHost || originHost !== rawHost) {
+    throw new ApiError(403, "禁止跨站请求", "ORIGIN_MISMATCH");
+  }
+}
+
 export function apiHandler<T>(
   handler: () => Promise<T>
 ): Promise<NextResponse> {
-  return handler()
+  return Promise.resolve()
+    .then(() => {
+      assertSameOrigin();
+      return handler();
+    })
     .then((data) => NextResponse.json({ ok: true, data }, { headers: { "Cache-Control": "private, no-store" } }))
     .catch((err) => {
       if (err instanceof ApiError) {
@@ -109,9 +129,10 @@ export function apiHandler<T>(
       if (err instanceof SyntaxError) {
         return NextResponse.json({ ok: false, error: "请求格式错误" }, { status: 400 });
       }
-      console.error("API error", err?.name, err?.code);
+      const reqId = randomBytes(4).toString("hex");
+      console.error("API error", reqId, err?.name, err?.code);
       return NextResponse.json(
-        { ok: false, error: "服务器错误，请稍后重试" },
+        { ok: false, error: "服务器错误，请稍后重试", reqId },
         { status: 500 }
       );
     });

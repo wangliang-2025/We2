@@ -2,10 +2,14 @@ import { publish } from "@/lib/event-bus";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiHandler, requireUser, createSession, hashPassword, verifyPassword, ApiError } from "@/lib/auth";
+import { clearRateLimit, consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const me = await requireUser();
+    if (!consumeRateLimit(`chgpw:user:${me.id}`, 5, 60_000)) {
+      throw new ApiError(429, "操作过于频繁，请 1 分钟后重试");
+    }
     const { oldPassword, newPassword } = await req.json();
 
     if (typeof oldPassword !== "string" || typeof newPassword !== "string" || !oldPassword || !newPassword) throw new ApiError(400, "请输入旧密码和新密码");
@@ -20,6 +24,7 @@ export async function POST(req: NextRequest) {
       data: { passwordHash, tokenVersion: { increment: 1 } },
     });
 
+    clearRateLimit(`chgpw:user:${me.id}`);
     await createSession({
       userId: me.id, coupleId: me.coupleId, role: me.role as "you" | "them",
       tokenVersion: updated.tokenVersion,

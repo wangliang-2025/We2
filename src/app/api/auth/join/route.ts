@@ -3,6 +3,7 @@ import { normalizeEmail, findAccount, getSecret } from "@/lib/auth";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiHandler, createSession, hashPassword, ApiError } from "@/lib/auth";
+import { clearRateLimit, clientIp, consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   return apiHandler(async () => {
@@ -14,6 +15,10 @@ export async function POST(req: NextRequest) {
     }
     if (typeof name !== "string" || !name.trim()) throw new ApiError(400, "昵称必填");
     const address = normalizeEmail(email);
+    const ip = clientIp(req);
+    if (!consumeRateLimit(`join:email:${address}`, 8, 60_000) || !consumeRateLimit(`join:ip:${ip}`, 40, 60_000)) {
+      throw new ApiError(429, "尝试次数过多，请 1 分钟后重试");
+    }
     if (typeof password !== "string" || password.length < 6) throw new ApiError(400, "密码至少 6 位");
 
     if (await findAccount(address)) throw new ApiError(409, "这个邮箱已经被注册了");
@@ -30,6 +35,7 @@ export async function POST(req: NextRequest) {
       });
     });
 
+    clearRateLimit(`join:email:${address}`);
     await createSession({ userId: user.id, coupleId: user.coupleId, role: "them", tokenVersion: user.tokenVersion });
 
     publish(user.coupleId, { type: "sync", actorId: user.id });

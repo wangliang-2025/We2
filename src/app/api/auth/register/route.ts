@@ -10,6 +10,7 @@ import {
   ApiError,
 } from "@/lib/auth";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
+import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   return apiHandler(async () => {
@@ -21,6 +22,10 @@ export async function POST(req: NextRequest) {
     }
     if (typeof name !== "string" || !name.trim()) throw new ApiError(400, "昵称必填");
     const address = normalizeEmail(email);
+    const ip = clientIp(req);
+    if (!consumeRateLimit(`register:email:${address}`, 5, 60_000) || !consumeRateLimit(`register:ip:${ip}`, 60, 60_000)) {
+      throw new ApiError(429, "操作过于频繁，请 1 分钟后重试");
+    }
     if (typeof password !== "string" || password.length < 6) {
       throw new ApiError(400, "密码至少 6 位");
     }
