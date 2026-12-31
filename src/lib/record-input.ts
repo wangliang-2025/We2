@@ -38,9 +38,27 @@ export function placeFields(body: Input) {
   if (type !== "visited" && type !== "wishlist") throw new ApiError(400, "地点类型无效");
   const visitDate = type === "visited" ? optionalText(body.visitDate) : null;
   if (visitDate && !isDateOnly(visitDate)) throw new ApiError(400, "到访日期无效");
+  const coords: { latitude?: number | null; longitude?: number | null } = {};
+  if ("latitude" in body || "longitude" in body) {
+    const lat = body.latitude;
+    const lng = body.longitude;
+    if ((lat === null || lat === undefined) && (lng === null || lng === undefined)) {
+      coords.latitude = null;
+      coords.longitude = null;
+    } else if (
+      typeof lat === "number" && Number.isFinite(lat) && Math.abs(lat) <= 90 &&
+      typeof lng === "number" && Number.isFinite(lng) && Math.abs(lng) <= 180
+    ) {
+      coords.latitude = lat;
+      coords.longitude = lng;
+    } else {
+      throw new ApiError(400, "地点坐标无效");
+    }
+  }
   return {
     name: requiredText(body.name, "地点名称"), type, visitDate,
     notes: optionalText(body.notes), emoji: optionalText(body.emoji, 32),
+    ...coords,
   };
 }
 

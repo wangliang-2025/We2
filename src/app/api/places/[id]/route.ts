@@ -13,16 +13,21 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const saved = await prisma.$transaction(async tx => {
       const place = await tx.place.findUnique({ where });
       if (!place) throw new ApiError(404, "找不到地点");
-      const { latitude, longitude } = body;
-      if ("latitude" in body || "longitude" in body) {
-        if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
-            !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+      const hasCoords = "latitude" in body || "longitude" in body;
+      const hasMeta = ["name", "notes", "type", "emoji", "visitDate"].some(key => key in body);
+      if (!hasCoords && !hasMeta) {
+        throw new ApiError(400, "请提供要修改的内容");
+      }
+      if (hasCoords && !hasMeta) {
+        const { latitude, longitude } = body;
+        if ((latitude === null || latitude === undefined) && (longitude === null || longitude === undefined)) {
+          return tx.place.update({ where, data: { latitude: null, longitude: null } });
+        }
+        if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+            typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
           throw new ApiError(400, "地点坐标无效");
         }
         return tx.place.update({ where, data: { latitude, longitude } });
-      }
-      if (!["name", "notes", "type", "emoji", "visitDate"].some(key => key in body)) {
-        throw new ApiError(400, "请提供要修改的内容");
       }
       return tx.place.update({ where, data: placeFields({ ...place, ...body }) });
     });
