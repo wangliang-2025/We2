@@ -13,6 +13,7 @@ export const en: Dict = {
     chat: "Chat",
     anniversary: "Days",
     wishlist: "Wishes",
+    together: "Habits & Savings",
     map: "Map",
     mood: "Mood",
     review: "Review",

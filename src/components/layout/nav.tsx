@@ -18,6 +18,7 @@ import {
   ListChecks,
   MapPinned,
   Smile,
+  PiggyBank,
   BarChart3,
   Settings,
   Sparkles,
@@ -28,8 +29,10 @@ import {
   Sun,
   Moon,
   Monitor,
+  Lock,
   type LucideIcon,
 } from "lucide-react";
+import { readPrivacyLock, triggerPrivacyLockNow } from "@/components/privacy-lock";
 
 type Item = {
   href: string;
@@ -47,6 +50,7 @@ const items: Item[] = [
   { href: "/chat", icon: MessagesSquare, label: "nav.chat", key: "chat", group: "daily" },
   { href: "/anniversary", icon: CalendarHeart, label: "nav.anniversary", key: "anniversary", group: "moments" },
   { href: "/wishlist", icon: ListChecks, label: "nav.wishlist", key: "wishlist", group: "moments" },
+  { href: "/together", icon: PiggyBank, label: "nav.together", key: "together", group: "moments" },
   { href: "/map", icon: MapPinned, label: "nav.map", key: "map", group: "moments" },
   { href: "/mood", icon: Smile, label: "nav.mood", key: "mood", group: "moments" },
   { href: "/complaint", icon: Megaphone, label: "nav.complaint", key: "complaint", group: "moments" },
@@ -101,6 +105,14 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
   const pathname = usePathname();
   const { t, locale, setLocale } = useI18n();
   const unread = useUnread(pathname);
+  const [hasPinLock, setHasPinLock] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setHasPinLock(Boolean(readPrivacyLock()?.enabled));
+    sync();
+    window.addEventListener("we2:privacy-lock-change", sync);
+    return () => window.removeEventListener("we2:privacy-lock-change", sync);
+  }, []);
 
   return (
     <aside className="hidden lg:flex fixed top-0 left-0 bottom-0 w-64 p-4 z-30 flex-col">
@@ -196,6 +208,17 @@ export function SideNav({ onSearch }: { onSearch: () => void }) {
         </button>
         <div className="w-px h-4 bg-white/40 dark:bg-white/15 mx-0.5" />
         <ThemeQuickToggle />
+        {hasPinLock && (
+          <button
+            type="button"
+            onClick={() => triggerPrivacyLockNow()}
+            aria-label={locale === "en" ? "Lock screen" : "立即锁屏"}
+            title={locale === "en" ? "Lock screen" : "立即隐私锁屏"}
+            className="p-2 rounded-xl hover:bg-white/40 dark:hover:bg-white/10 transition-colors inline-flex items-center justify-center"
+          >
+            <Lock size={14} className="text-rose-400" />
+          </button>
+        )}
       </div>
     </aside>
   );

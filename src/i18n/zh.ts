@@ -11,6 +11,7 @@ export const zh = {
     chat: "悄悄话",
     anniversary: "纪念日",
     wishlist: "心愿",
+    together: "约定与存钱罐",
     map: "地图",
     mood: "心情",
     review: "回忆报告",

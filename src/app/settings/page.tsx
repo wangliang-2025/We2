@@ -5,6 +5,13 @@ import { HistorySettings } from "@/components/settings/history";
 import { IntegrationSettings } from "@/components/settings/integrations";
 import { PreferencesSettings } from "@/components/settings/preferences";
 import { PwaInstallSettings } from "@/components/settings/pwa-install";
+import {
+  disablePrivacyLock,
+  enablePrivacyLock,
+  readPrivacyLock,
+  triggerPrivacyLockNow,
+  type PrivacyLockConfig,
+} from "@/components/privacy-lock";
 import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
 
 import { useEffect, useState, useRef } from "react";
@@ -252,6 +259,8 @@ export default function SettingsPage() {
         </Section>
       )}
 
+      <PrivacyLockSection />
+
       <Section icon={<LogOut className="text-rose-500" />} title={en ? "Account" : "账号"}>
         <div className="space-y-2">
           <button
@@ -297,6 +306,111 @@ export default function SettingsPage() {
         {showDeleteAccount && <DeleteAccountModal onClose={() => setShowDeleteAccount(false)} />}
       </ModalPresence>
     </div>
+  );
+}
+
+function PrivacyLockSection() {
+  const { locale } = useI18n();
+  const { toast } = useToast();
+  const askConfirm = useConfirm();
+  const en = locale === "en";
+  const [cfg, setCfg] = useState<PrivacyLockConfig | null>(null);
+  const [pin, setPin] = useState("");
+  const [timeoutSec, setTimeoutSec] = useState(60);
+
+  useEffect(() => {
+    const sync = () => {
+      const current = readPrivacyLock();
+      setCfg(current);
+      if (current) setTimeoutSec(current.timeoutSec);
+    };
+    sync();
+    window.addEventListener("we2:privacy-lock-change", sync);
+    return () => window.removeEventListener("we2:privacy-lock-change", sync);
+  }, []);
+
+  const savePin = async () => {
+    if (!/^\d{4}$/.test(pin)) {
+      toast("error", en ? "Please enter a 4-digit numeric PIN" : "请输入 4 位数字密码");
+      return;
+    }
+    await enablePrivacyLock(pin, timeoutSec);
+    setPin("");
+    toast("success", en ? "Privacy lock enabled on this device" : "已在本机开启毛玻璃隐私锁");
+  };
+
+  const turnOff = async () => {
+    if (!(await askConfirm(en ? "Disable local privacy lock on this device?" : "确定关闭本机毛玻璃隐私锁吗？"))) return;
+    disablePrivacyLock();
+    toast("info", en ? "Privacy lock disabled" : "已关闭本机隐私锁");
+  };
+
+  return (
+    <GlassCard variant="strong" className="p-5 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Lock size={16} className="text-purple-400" />
+          <h2 className="font-bold text-sm">{en ? "Local Privacy Lock (4-digit PIN)" : "本机毛玻璃隐私锁（4 位密码）"}</h2>
+        </div>
+        {cfg?.enabled && (
+          <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-700 dark:text-emerald-300 font-medium">
+            {en ? "Active" : "已开启"}
+          </span>
+        )}
+      </div>
+      <p className="text-xs opacity-70 leading-relaxed">
+        {en
+          ? "Optional screen lock stored locally as a salted SHA-256 hash. Handy when lending your phone to friends."
+          : "可选本机防窥锁屏（加盐哈希保存在当前浏览器），临时借出手机或离开电脑时自动毛玻璃上锁。"}
+      </p>
+      <div className="flex flex-wrap gap-2 items-center">
+        <input
+          type="password"
+          inputMode="numeric"
+          maxLength={4}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          placeholder={cfg?.enabled ? (en ? "New 4-digit PIN" : "输入新 4 位数字") : en ? "Set 4-digit PIN" : "设置 4 位数字"}
+          className="input-glass text-sm py-2 w-40 tracking-[0.3em] text-center font-mono"
+        />
+        <select
+          value={timeoutSec}
+          onChange={(e) => setTimeoutSec(Number(e.target.value))}
+          className="input-glass text-xs py-2 w-auto"
+          aria-label={en ? "Auto-lock delay" : "自动上锁时机"}
+        >
+          <option value={0}>{en ? "Lock immediately on hide" : "切后台立即上锁"}</option>
+          <option value={60}>{en ? "After 1 min away" : "离开 1 分钟后上锁"}</option>
+          <option value={300}>{en ? "After 5 min away" : "离开 5 分钟后上锁"}</option>
+        </select>
+        <button
+          type="button"
+          disabled={pin.length !== 4}
+          onClick={() => void savePin()}
+          className="btn-macaron text-xs py-2 px-4 disabled:opacity-45"
+        >
+          {cfg?.enabled ? (en ? "Update PIN" : "更新密码") : en ? "Enable" : "开启锁屏"}
+        </button>
+      </div>
+      {cfg?.enabled && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => triggerPrivacyLockNow()}
+            className="btn-glass text-xs py-1.5 px-3 inline-flex items-center gap-1"
+          >
+            <Lock size={12} /> {en ? "Lock now" : "立即上锁"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void turnOff()}
+            className="btn-glass text-xs py-1.5 px-3 text-rose-500"
+          >
+            {en ? "Disable lock" : "关闭隐私锁"}
+          </button>
+        </div>
+      )}
+    </GlassCard>
   );
 }
 
