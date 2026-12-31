@@ -1,13 +1,12 @@
 "use client";
 
 import { useI18n } from "@/i18n";
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass-card";
 import { api } from "@/lib/api-client";
-import { Heart, KeyRound, Mail, Lock, User } from "lucide-react";
+import { Heart, KeyRound, Mail, Lock, User, Eye, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function JoinPage() {
@@ -16,12 +15,22 @@ export default function JoinPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 支持分享链接 /join?code=ABCDEF 自动填入邀请码
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (code && /^[A-Za-z0-9]{4,8}$/.test(code.trim())) {
+      setInviteCode(code.trim().toUpperCase().slice(0, 6));
+    }
+  }, []);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
     try {
@@ -57,7 +66,7 @@ export default function JoinPage() {
       <GlassCard variant="strong" className="p-6 sm:p-8">
         <form onSubmit={submit} className="space-y-3">
           <div className="relative">
-            <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               required
               maxLength={6}
@@ -68,9 +77,11 @@ export default function JoinPage() {
             />
           </div>
           <div className="relative">
-            <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               required
+              maxLength={40}
+              autoComplete="nickname"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={en ? "Your nickname" : "你的昵称"}
@@ -78,10 +89,11 @@ export default function JoinPage() {
             />
           </div>
           <div className="relative">
-            <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder={en ? "Email" : "邮箱"}
@@ -89,21 +101,32 @@ export default function JoinPage() {
             />
           </div>
           <div className="relative">
-            <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
-              type="password"
+              type={showPwd ? "text" : "password"}
               required
               minLength={6}
+              maxLength={128}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={en ? "Password (6+ characters)" : "密码（至少 6 位）"}
-              className="input-glass pl-9"
+              className="input-glass pl-9 pr-10"
             />
+            <button
+              type="button"
+              onClick={() => setShowPwd((v) => !v)}
+              aria-label={showPwd ? (en ? "Hide password" : "隐藏密码") : en ? "Show password" : "显示密码"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full opacity-55 hover:opacity-100 transition-opacity"
+            >
+              {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
           </div>
 
           <AnimatePresence>
             {error && (
               <motion.div
+                role="alert"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}

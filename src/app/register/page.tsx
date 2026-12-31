@@ -1,14 +1,13 @@
 "use client";
 
 import { useI18n } from "@/i18n";
-
 import { formatDate } from "@/lib/utils";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GlassCard } from "@/components/ui/glass-card";
 import { api } from "@/lib/api-client";
-import { Heart, Sparkles, Mail, Lock, User, Calendar, MapPin, Copy, Check } from "lucide-react";
+import { Heart, Sparkles, Mail, Lock, User, Calendar, MapPin, Copy, Check, Eye, EyeOff, Link2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function RegisterPage() {
@@ -16,6 +15,7 @@ export default function RegisterPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState(formatDate(new Date()));
   const [cityA, setCityA] = useState("");
@@ -23,10 +23,11 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
     try {
@@ -52,14 +53,14 @@ export default function RegisterPage() {
 
   const enter = () => router.replace("/");
 
-  const copy = async () => {
-    if (!inviteCode) return;
-    try { await navigator.clipboard.writeText(inviteCode); } catch { return; }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const copyText = async (val: string, kind: "code" | "link") => {
+    try { await navigator.clipboard.writeText(val); } catch { return; }
+    setCopied(kind);
+    setTimeout(() => setCopied(null), 1500);
   };
 
   if (inviteCode) {
+    const inviteLink = typeof window !== "undefined" ? `${window.location.origin}/join?code=${inviteCode}` : `/join?code=${inviteCode}`;
     return (
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
@@ -71,7 +72,7 @@ export default function RegisterPage() {
           <div className="text-6xl mb-4 animate-heart-beat">💝</div>
           <h2 className="text-2xl font-bold text-gradient-warm mb-2">{en ? "Your home is ready!" : "小屋创建成功！"}</h2>
           <p className="text-sm opacity-70 mb-6">
-            {en ? "Share this invitation code with your partner." : "把下面的邀请码发给 TA，让 TA 输入这个码加入你们的小屋"}
+            {en ? "Share this invitation code or link with your partner." : "把下面的邀请码或链接发给 TA，即可直接加入你们的小屋"}
           </p>
 
           <div className="glass-light glass-highlight rounded-2xl p-6 mb-4">
@@ -81,22 +82,26 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <button
-            onClick={copy}
-            className="btn-glass text-sm w-full flex items-center justify-center gap-2 mb-3"
-          >
-            {copied ? (
-              <>
-                <Check size={14} className="text-emerald-500" /> {en ? "Copied" : "已复制"}
-              </>
-            ) : (
-              <>
-                <Copy size={14} /> {en ? "Copy code" : "复制邀请码"}
-              </>
-            )}
-          </button>
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <button
+              type="button"
+              onClick={() => void copyText(inviteCode, "code")}
+              className="btn-glass text-xs flex items-center justify-center gap-1.5"
+            >
+              {copied === "code" ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+              {copied === "code" ? (en ? "Copied" : "已复制") : en ? "Copy code" : "复制邀请码"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyText(inviteLink, "link")}
+              className="btn-glass text-xs flex items-center justify-center gap-1.5"
+            >
+              {copied === "link" ? <Check size={14} className="text-emerald-500" /> : <Link2 size={14} />}
+              {copied === "link" ? (en ? "Copied" : "已复制") : en ? "Copy link" : "复制邀请链接"}
+            </button>
+          </div>
 
-          <button onClick={enter} className="btn-macaron text-sm w-full flex items-center justify-center gap-2">
+          <button type="button" onClick={enter} className="btn-macaron text-sm w-full flex items-center justify-center gap-2">
             <Heart size={14} /> {en ? "Enter our home" : "进入我们的小屋"}
           </button>
 
@@ -124,9 +129,11 @@ export default function RegisterPage() {
       <GlassCard variant="strong" className="p-6 sm:p-8">
         <form onSubmit={submit} className="space-y-3">
           <div className="relative">
-            <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               required
+              maxLength={40}
+              autoComplete="nickname"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={en ? "Your nickname" : "你的昵称（如：小狮子）"}
@@ -134,10 +141,11 @@ export default function RegisterPage() {
             />
           </div>
           <div className="relative">
-            <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder={en ? "Email" : "邮箱"}
@@ -145,30 +153,46 @@ export default function RegisterPage() {
             />
           </div>
           <div className="relative">
-            <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+            <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
             <input
-              type="password"
+              type={showPwd ? "text" : "password"}
               required
               minLength={6}
+              maxLength={128}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={en ? "Password (6+ characters)" : "密码（至少 6 位）"}
-              className="input-glass pl-9"
+              className="input-glass pl-9 pr-10"
             />
+            <button
+              type="button"
+              onClick={() => setShowPwd((v) => !v)}
+              aria-label={showPwd ? (en ? "Hide password" : "隐藏密码") : en ? "Show password" : "显示密码"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full opacity-55 hover:opacity-100 transition-opacity"
+            >
+              {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
           </div>
-          <div className="relative">
-            <Calendar size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="input-glass pl-9"
-            />
+          <div>
+            <label className="block text-[11px] opacity-65 mb-1 pl-1">
+              {en ? "Together since" : "在一起的日期"}
+            </label>
+            <div className="relative">
+              <Calendar size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input-glass pl-9"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="relative">
-              <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+              <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
               <input
+                maxLength={40}
                 value={cityA}
                 onChange={(e) => setCityA(e.target.value)}
                 placeholder={en ? "Your city" : "你的城市"}
@@ -176,8 +200,9 @@ export default function RegisterPage() {
               />
             </div>
             <div className="relative">
-              <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+              <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
               <input
+                maxLength={40}
                 value={cityB}
                 onChange={(e) => setCityB(e.target.value)}
                 placeholder={en ? "Partner’s city" : "TA 的城市"}
@@ -189,6 +214,7 @@ export default function RegisterPage() {
           <AnimatePresence>
             {error && (
               <motion.div
+                role="alert"
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}

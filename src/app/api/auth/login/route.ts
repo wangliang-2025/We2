@@ -6,6 +6,7 @@ export async function POST(req: NextRequest) {
   return apiHandler(async () => {
     const { email, password } = await req.json();
     if (!email || typeof password !== "string" || !password) throw new ApiError(400, "请输入邮箱和密码");
+    if (password.length > 128) throw new ApiError(401, "邮箱或密码错误");
 
     const address = normalizeEmail(email);
     const ip = clientIp(req);

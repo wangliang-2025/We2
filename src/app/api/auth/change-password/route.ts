@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
 
     if (typeof oldPassword !== "string" || typeof newPassword !== "string" || !oldPassword || !newPassword) throw new ApiError(400, "请输入旧密码和新密码");
     if (newPassword.length < 6) throw new ApiError(400, "新密码至少 6 位");
+    if (newPassword.length > 128 || oldPassword.length > 128) throw new ApiError(400, "密码最多 128 位");
 
     const ok = await verifyPassword(oldPassword, me.passwordHash);
     if (!ok) throw new ApiError(403, "旧密码错误");
