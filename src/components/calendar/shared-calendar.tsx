@@ -7,6 +7,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { ModalPresence } from "@/components/ui/modal-layer";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { formatLocalInZone, monthBounds } from "@/lib/calendar";
 import { cn, formatDate } from "@/lib/utils";
@@ -65,6 +66,7 @@ function browserTz() {
 export function SharedCalendar({ initialDate }: { initialDate?: string }) {
   const { locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const todayStr = formatDate(new Date());
   const startDate = initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : todayStr;
@@ -129,7 +131,7 @@ export function SharedCalendar({ initialDate }: { initialDate?: string }) {
   const localTz = browserTz();
 
   const confirmVisited = async (evId: string) => {
-    if (!confirm(en ? "Mark this linked place as visited?" : "确认已经到访过这个地点并加入足迹吗？")) return;
+    if (!(await askConfirm({ message: en ? "Mark this linked place as visited?" : "确认已经到访过这个地点并加入足迹吗？", tone: "default" }))) return;
     try {
       await request(`/api/calendar/events/${evId}/confirm-visit`, { method: "POST" });
       toast("success", en ? "Marked as visited!" : "已确认到访并记入恋爱地图足迹");

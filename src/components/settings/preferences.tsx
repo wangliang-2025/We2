@@ -5,6 +5,7 @@ import { ChevronDown, Eye, EyeOff, Gift, Heart, Plus, Sparkles, Trash2 } from "l
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { store } from "@/lib/storage";
 
@@ -34,6 +35,7 @@ const CATEGORIES = [
 export function PreferencesSettings() {
   const { locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState<PrefItem[]>([]);
@@ -116,7 +118,7 @@ export function PreferencesSettings() {
   };
 
   const remove = async (item: PrefItem) => {
-    if (!confirm(en ? "Delete this preference item?" : "确定删除这条偏好记录吗？")) return;
+    if (!(await askConfirm(en ? "Delete this preference item?" : "确定删除这条偏好记录吗？"))) return;
     setBusy(true);
     try {
       await request(`/api/preferences/${item.id}`, { method: "DELETE" });
@@ -129,11 +131,12 @@ export function PreferencesSettings() {
 
   const copyToWish = async (item: PrefItem) => {
     const preview = `${item.label}：${item.value}`;
-    const ok = confirm(
-      en
+    const ok = await askConfirm({
+      message: en
         ? `Create a shared wish "${preview}"?\nThis copies the entry as an independent record visible to both of you.`
-        : `将「${preview}」创建为共同心愿吗？\n提示：复制后会成为双方独立可见的心愿记录，之后撤销共享不会自动删除该心愿。`
-    );
+        : `将「${preview}」创建为共同心愿吗？\n提示：复制后会成为双方独立可见的心愿记录，之后撤销共享不会自动删除该心愿。`,
+      tone: "default",
+    });
     if (!ok) return;
     const saved = await store.wishes.add({
       text: preview.slice(0, 200),
@@ -146,11 +149,12 @@ export function PreferencesSettings() {
   const copyToAnniversary = async (item: PrefItem) => {
     const dateMatch = /\b(\d{4}-\d{2}-\d{2})\b/.exec(item.value);
     const defaultDate = dateMatch ? dateMatch[1] : new Date().toISOString().slice(0, 10);
-    const ok = confirm(
-      en
+    const ok = await askConfirm({
+      message: en
         ? `Create a shared anniversary "${item.label}" on ${defaultDate}?\nThis copies the entry as an independent record visible to both of you.`
-        : `将「${item.label}」（${defaultDate}）创建为共同纪念日吗？\n提示：复制后会成为双方独立可见的记录。`
-    );
+        : `将「${item.label}」（${defaultDate}）创建为共同纪念日吗？\n提示：复制后会成为双方独立可见的记录。`,
+      tone: "default",
+    });
     if (!ok) return;
     const saved = await store.anniversaries.add({
       name: item.label.slice(0, 80),
@@ -165,11 +169,12 @@ export function PreferencesSettings() {
     if (!selectedForAi.length || aiBusy) return;
     const allItems = [...mine, ...partnerShared].filter(x => selectedForAi.includes(x.id));
     const preview = allItems.map(x => `${x.label}: ${x.value}`).join("\n");
-    const ok = confirm(
-      en
+    const ok = await askConfirm({
+      message: en
         ? `Send ONLY these selected preferences to your configured AI service?\n\n${preview}`
-        : `仅将你勾选的以下偏好条目发送至已配置的 AI 服务生成礼物建议：\n\n${preview}\n\n确认继续外发吗？`
-    );
+        : `仅将你勾选的以下偏好条目发送至已配置的 AI 服务生成礼物建议：\n\n${preview}\n\n确认继续外发吗？`,
+      tone: "default",
+    });
     if (!ok) return;
     setAiBusy(true);
     setError("");

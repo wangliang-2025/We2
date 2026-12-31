@@ -4,6 +4,7 @@ import { I18nProvider } from "@/i18n";
 import { ThemeProvider, BackgroundOrbs } from "@/components/theme-provider";
 import { SyncProvider } from "@/components/sync-provider";
 import { ToastProvider } from "@/components/toast-provider";
+import { ConfirmProvider } from "@/components/confirm-provider";
 import { AppShell } from "@/components/layout/app-shell";
 import { PwaManager } from "@/components/pwa/pwa-manager";
 
@@ -46,11 +47,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <I18nProvider>
             <ToastProvider>
-            <BackgroundOrbs />
-            <SyncProvider>
-              <AppShell>{children}</AppShell>
-              <PwaManager />
-            </SyncProvider>
+              <ConfirmProvider>
+                <BackgroundOrbs />
+                <SyncProvider>
+                  <AppShell>{children}</AppShell>
+                  <PwaManager />
+                </SyncProvider>
+              </ConfirmProvider>
             </ToastProvider>
           </I18nProvider>
         </ThemeProvider>

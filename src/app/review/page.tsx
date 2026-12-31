@@ -24,6 +24,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
@@ -125,6 +126,7 @@ ${report.sources.wishes.length ? `<div class="list"><strong>完成心愿：</str
 export default function ReviewPage() {
   const { locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const now = new Date();
   const [type, setType] = useState<"month" | "year">("year");
@@ -224,11 +226,12 @@ export default function ReviewPage() {
 
   const generateAiSummary = async () => {
     if (!report || aiBusy) return;
-    const ok = confirm(
-      en
+    const ok = await askConfirm({
+      message: en
         ? "Send ONLY anonymized counts and public place/wish names to your configured AI service? No chat texts, private diaries, or coordinates will be sent."
-        : "仅发送本周期的脱敏统计数字与公开地名/心愿名给已配置的 AI 服务（不包含聊天原文、私密日记、未揭晓问答或精确坐标）。确认继续吗？"
-    );
+        : "仅发送本周期的脱敏统计数字与公开地名/心愿名给已配置的 AI 服务（不包含聊天原文、私密日记、未揭晓问答或精确坐标）。确认继续吗？",
+      tone: "default",
+    });
     if (!ok) return;
     setAiBusy(true);
     try {

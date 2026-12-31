@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, Eye, EyeOff, GripVertical, LayoutGrid, RotateCcw, X } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { request, RequestError } from "@/lib/api-client";
 import { DEFAULT_HOME_ORDER, HOME_CARDS, type HomeCardId } from "@/lib/home-layout";
 import { TimeCounter } from "@/components/home/time-counter";
@@ -45,6 +46,7 @@ function renderCard(id: HomeCardId): ReactNode {
 
 export function HomeBoard() {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [layout, setLayout] = useState<LayoutDTO>({
     order: DEFAULT_HOME_ORDER,
@@ -141,7 +143,7 @@ export function HomeBoard() {
   };
 
   const resetDefault = async () => {
-    if (!confirm(en ? "Restore default home layout?" : "恢复默认首页卡片顺序并显示全部卡片吗？")) return;
+    if (!(await askConfirm(en ? "Restore default home layout?" : "恢复默认首页卡片顺序并显示全部卡片吗？"))) return;
     setSaving(true);
     setError("");
     try {
@@ -166,12 +168,12 @@ export function HomeBoard() {
   // 在未加载完个性化布局前展示轻量毛玻璃骨架屏，避免首屏闪白并防止触发隐藏卡片的天气/情话/AI 请求。
   if (!loaded) {
     return (
-      <div className="space-y-4 animate-pulse" aria-busy="true" aria-label={en ? "Loading home" : "加载首页"}>
-        <div className="h-24 rounded-3xl glass-light" />
-        <div className="h-32 rounded-3xl glass-light" />
+      <div className="space-y-4" aria-busy="true" aria-label={en ? "Loading home" : "加载首页"}>
+        <div className="h-28 rounded-3xl glass-skeleton" />
+        <div className="h-36 rounded-3xl glass-skeleton" />
         <div className="grid sm:grid-cols-2 gap-4">
-          <div className="h-28 rounded-3xl glass-light" />
-          <div className="h-28 rounded-3xl glass-light" />
+          <div className="h-28 rounded-3xl glass-skeleton" />
+          <div className="h-28 rounded-3xl glass-skeleton" />
         </div>
       </div>
     );

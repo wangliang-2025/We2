@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { store, type Place } from "@/lib/storage";
 import { MapPinned, Plus, Pencil, Trash2, X, MapPin, Heart } from "lucide-react";
 import { motion } from "framer-motion";
@@ -16,6 +17,7 @@ const placeEmojis = ["📍", "🏔️", "🏖️", "🏛️", "🌃", "🎡", "�
 
 export default function MapPage() {
   const { t } = useI18n();
+  const askConfirm = useConfirm();
   const [places, setPlaces] = useState<Place[]>([]);
   const [pinning, setPinning] = useState<string | null>(null);
   const [draft, setDraft] = useState<Place | null | undefined>();
@@ -127,7 +129,7 @@ export default function MapPage() {
                 </button>
                 <button aria-label={t("common.delete")}
                   onClick={async () => {
-                    if (!confirm(t("common.deleteConfirm"))) return;
+                    if (!(await askConfirm(t("common.deleteConfirm")))) return;
                     if (await store.places.remove(p.id) && pinning === p.id) setPinning(null);
                   }}
                   className="absolute top-3 right-3 opacity-60 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"

@@ -31,6 +31,7 @@ import {
 } from "@/lib/integration-types";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { GlassCard } from "@/components/ui/glass-card";
 
 type Result = { ok: boolean; text: string };
@@ -145,6 +146,7 @@ function ServiceEditor({
   onChange: (next: IntegrationStatus) => void;
 }) {
   const { locale, t } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const isAi = channel === "ai" || channel === "aiBackup";
   const savedAi = channel === "aiBackup" ? status.aiBackup : status.ai;
@@ -197,7 +199,7 @@ function ServiceEditor({
     if (busy) return;
     if (
       action === "remove" &&
-      !confirm(
+      !(await askConfirm(
         isAi
           ? en
             ? "Remove these AI settings?"
@@ -205,7 +207,7 @@ function ServiceEditor({
           : en
             ? "Disconnect " + label + "?"
             : "确定解除绑定「" + label + "」吗？"
-      )
+      ))
     )
       return;
     setBusy(action);

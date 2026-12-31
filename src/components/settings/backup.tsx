@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { api, request } from "@/lib/api-client";
 import type { ModuleKey, RestoreReport } from "@/lib/backup";
 import type { BackupEstimate, BackupJobView } from "@/lib/backup-jobs";
@@ -64,6 +65,7 @@ const btnClass = "btn-glass text-xs inline-flex items-center justify-center gap-
 
 export function BackupSettings() {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [expanded, setExpanded] = useState(false);
   const [estimate, setEstimate] = useState<BackupEstimate | null>(null);
@@ -129,7 +131,7 @@ export function BackupSettings() {
       : `备份文件未加密，可能包含私人对话、日记和原图定位信息。签名仅用于校验来源与完整性，无法阻止他人读取已下载的文件。${pendingNote}${
           multiPart ? "请将总清单与全部 ZIP 分卷保存在同一目录。" : ""
         }继续导出吗？`;
-    return confirm(msg);
+    return askConfirm({ message: msg, tone: "default" });
   };
 
   const exportJson = async () => {
@@ -302,11 +304,12 @@ export function BackupSettings() {
       return;
     }
     if (
-      !confirm(
-        en
+      !(await askConfirm({
+        message: en
           ? "Append missing personal and shared records from this account? Existing data stays unchanged."
-          : "仅追加当前小屋缺失的个人记录及共同心愿、地点和纪念日。ZIP 可恢复本人照片与关联草稿。已有数据不会被覆盖。继续吗？"
-      )
+          : "仅追加当前小屋缺失的个人记录及共同心愿、地点和纪念日。ZIP 可恢复本人照片与关联草稿。已有数据不会被覆盖。继续吗？",
+        tone: "default",
+      }))
     ) {
       return;
     }
@@ -393,7 +396,7 @@ export function BackupSettings() {
 
   const cancelJob = async () => {
     if (!activeJob || busy) return;
-    if (!confirm(en ? "Cancel this backup job and remove temporary files?" : "取消当前备份任务并清理暂存文件？")) return;
+    if (!(await askConfirm(en ? "Cancel this backup job and remove temporary files?" : "取消当前备份任务并清理暂存文件？"))) return;
     setBusy(true);
     setErrorText("");
     try {

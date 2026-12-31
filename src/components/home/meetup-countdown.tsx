@@ -7,6 +7,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { ModalPresence } from "@/components/ui/modal-layer";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { formatLocalInZone } from "@/lib/calendar";
 import { EventModal, type CalendarEventDTO } from "@/components/calendar/event-modal";
@@ -33,6 +34,7 @@ function formatDuration(ms: number, en: boolean) {
 export function MeetupCountdown() {
   const { locale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [data, setData] = useState<NextMeetupResponse | null>(null);
   const [editing, setEditing] = useState<CalendarEventDTO | null | undefined>(undefined);
@@ -68,7 +70,7 @@ export function MeetupCountdown() {
 
   const confirmVisited = async () => {
     if (!data?.meetup?.id || !data.meetup.place) return;
-    if (!confirm(en ? "Confirm you visited this place?" : `确认已经到访「${data.meetup.place.name}」并记入足迹吗？`)) return;
+    if (!(await askConfirm({ message: en ? "Confirm you visited this place?" : `确认已经到访「${data.meetup.place.name}」并记入足迹吗？`, tone: "default" }))) return;
     try {
       await request(`/api/calendar/events/${data.meetup.id}/confirm-visit`, { method: "POST" });
       toast("success", en ? "Marked as visited!" : "已确认到访并记入足迹");

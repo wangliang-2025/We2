@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { Brush, Eraser, RotateCcw, Download, Users } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { store } from "@/lib/storage";
@@ -34,6 +35,7 @@ function paint(canvas: HTMLCanvasElement, action: DrawAction) {
 
 export function DrawBoard() {
   const { t } = useI18n();
+  const askConfirm = useConfirm();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(colors[0]);
   const [size, setSize] = useState(4);
@@ -125,8 +127,8 @@ export function DrawBoard() {
     last.current = null;
     flush();
   };
-  const clear = () => {
-    if (!confirm(t("games.confirmClear"))) return;
+  const clear = async () => {
+    if (!(await askConfirm(t("games.confirmClear")))) return;
     setFailed(false);
     draw({ clear: true });
   };

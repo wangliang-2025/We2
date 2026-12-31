@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquare, Reply, Send, Trash2, X } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { createClientMessageId } from "@/lib/offline-store";
 import { formatDate } from "@/lib/utils";
@@ -38,6 +39,7 @@ export function CommentPanel({
   defaultOpen?: boolean;
 }) {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [open, setOpen] = useState(defaultOpen);
   const [data, setData] = useState<CommentListRes | null>(null);
@@ -110,7 +112,7 @@ export function CommentPanel({
   };
 
   const remove = async (id: string) => {
-    if (!confirm(en ? "Delete this comment?" : "确定删除这条评论吗？")) return;
+    if (!(await askConfirm(en ? "Delete this comment?" : "确定删除这条评论吗？"))) return;
     setBusy(true);
     setError("");
     try {

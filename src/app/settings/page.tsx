@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { store, type Profile } from "@/lib/storage";
 import {
   clearOfflineScope,
@@ -31,6 +32,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { t, locale, setLocale } = useI18n();
   const { toast } = useToast();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saved, setSaved] = useState(false);
@@ -57,14 +59,14 @@ export default function SettingsPage() {
     const uid = store.myId(), cid = store.coupleId();
     const pending = await getPendingOfflineCounts(uid, cid);
     if (pending.total > 0) {
-      const ok = confirm(
+      const ok = await askConfirm(
         en
           ? `You have ${pending.drafts} unsynced draft(s) and ${pending.messages} pending message(s) on this device. Sign out and clear them?`
           : `当前设备还有 ${pending.drafts} 份未同步草稿和 ${pending.messages} 条待发消息。确定退出并清除本机未同步数据吗？（取消可返回保存）`
       );
       if (!ok) return;
       if (uid && cid) await clearOfflineScope(uid, cid);
-    } else if (!confirm(en ? "Sign out?" : "确定要退出登录吗？")) {
+    } else if (!(await askConfirm(en ? "Sign out?" : "确定要退出登录吗？"))) {
       return;
     }
     await store.flushWrites();
@@ -272,7 +274,7 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={async () => {
-              if (!confirm("确定退出其他设备吗？当前设备将保持登录。")) return;
+              if (!(await askConfirm(en ? "Sign out all other devices? This device stays signed in." : "确定退出其他设备吗？当前设备将保持登录。"))) return;
               try { toast("success", (await api.logoutAll()).message); }
               catch (e) { toast("error", e instanceof Error ? e.message : (en ? "Sign out failed" : "退出失败")); }
             }}
@@ -300,6 +302,7 @@ export default function SettingsPage() {
 
 function OfflineStorageSection() {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const uid = store.myId();
   const cid = store.coupleId();
@@ -322,7 +325,7 @@ function OfflineStorageSection() {
     try {
       const next = !enabled;
       const shouldClear = !next && counts.total > 0
-        ? confirm(en ? "Also clear unsynced offline data on this device?" : "同时清除本机上尚未同步的离线草稿和待发消息吗？")
+        ? await askConfirm(en ? "Also clear unsynced offline data on this device?" : "同时清除本机上尚未同步的离线草稿和待发消息吗？")
         : false;
       await setOfflineEnabled(uid, cid, next, shouldClear);
       setEnabled(next);
@@ -334,7 +337,7 @@ function OfflineStorageSection() {
 
   const clear = async () => {
     if (!uid || !cid || busy) return;
-    if (!confirm(en ? "Clear all local offline drafts and queued messages for this account?" : "确定清除当前账号在本机保存的未同步草稿和待发消息吗？")) return;
+    if (!(await askConfirm(en ? "Clear all local offline drafts and queued messages for this account?" : "确定清除当前账号在本机保存的未同步草稿和待发消息吗？"))) return;
     setBusy(true);
     try {
       await clearOfflineScope(uid, cid);

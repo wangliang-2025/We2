@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Archive, Bell, ChevronDown, Heart, RotateCcw, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { request } from "@/lib/api-client";
 import { hydrateFromServer, store } from "@/lib/storage";
 import { clearOfflineScope } from "@/lib/offline-store";
@@ -43,6 +44,7 @@ const row = "glass-light rounded-2xl p-3 text-sm flex flex-wrap gap-2 items-cent
 
 export function HistorySettings() {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const label = (key: string) => labels[key]?.[en ? 1 : 0] ?? key;
   const [panel, setPanel] = useState("");
@@ -89,7 +91,7 @@ export function HistorySettings() {
       archive: en ? "Archive this home and start fresh? You will sign out." : "归档当前小屋并新建空白小屋？需要重新登录。",
       join: en ? "Archive this home and join the invited home? You will sign out." : "归档当前小屋并加入邀请码对应的小屋？需要重新登录。",
     };
-    if (warning[action] && !confirm(warning[action])) return;
+    if (warning[action] && !(await askConfirm(warning[action]))) return;
     setBusy(true);
     setError("");
     try {

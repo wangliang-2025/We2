@@ -6,11 +6,13 @@ import { Bookmark, Flame, History, MessageCircleHeart, Plus, Send, SkipForward, 
 import { GlassCard } from "@/components/ui/glass-card";
 import { ModalLayer, ModalPresence } from "@/components/ui/modal-layer";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { api } from "@/lib/api-client";
 import type { QuestionView } from "@/lib/questions";
 
 export function DailyQuestionCard() {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const [solo, setSolo] = useState(false);
   const [streak, setStreak] = useState(0);
@@ -65,7 +67,7 @@ export function DailyQuestionCard() {
   };
 
   const removeMyAnswer = async (id: string) => {
-    if (busy || !confirm(en ? "Remove your answer?" : "确定撤回/删除你的回答吗？")) return;
+    if (busy || !(await askConfirm(en ? "Remove your answer?" : "确定撤回/删除你的回答吗？"))) return;
     setBusy(true);
     try {
       await api.deleteAnswer(id);

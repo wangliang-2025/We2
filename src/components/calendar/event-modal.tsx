@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { AlertTriangle, Bell, MapPin, Trash2, X } from "lucide-react";
 import { ModalLayer } from "@/components/ui/modal-layer";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
 import { request, RequestError } from "@/lib/api-client";
 import { formatLocalInZone } from "@/lib/calendar";
 import { store, type Place, type Wish } from "@/lib/storage";
@@ -78,6 +79,7 @@ export function EventModal({
   onClose: () => void;
 }) {
   const { locale } = useI18n();
+  const askConfirm = useConfirm();
   const en = locale === "en";
   const browserTz = guessBrowserTz();
   const initTz = initial?.timezone || browserTz;
@@ -223,13 +225,13 @@ export function EventModal({
         : en
           ? "Restore this event?"
           : "恢复这个日程为有效状态？";
-    if (!confirm(msg)) return;
+    if (!(await askConfirm(msg))) return;
     await submit({ nextStatus });
   };
 
   const remove = async () => {
     if (!initial || busy) return;
-    if (!confirm(en ? "Delete this event permanently?" : "确定删除这个日程吗？已排队的提醒将同时撤销。")) return;
+    if (!(await askConfirm(en ? "Delete this event permanently?" : "确定删除这个日程吗？已排队的提醒将同时撤销。"))) return;
     setBusy(true);
     setError("");
     try {

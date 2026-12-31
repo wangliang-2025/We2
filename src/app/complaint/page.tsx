@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useToast } from "@/components/toast-provider";
+import { useConfirm } from "@/components/confirm-provider";
 import { store, type Complaint, type Profile } from "@/lib/storage";
 import { api } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
@@ -210,6 +211,7 @@ function ComplaintCard({
   onHammer: (id: string, target: HTMLElement) => void;
 }) {
   const { t } = useI18n();
+  const askConfirm = useConfirm();
   const cat = categories.find((x) => x.id === c.category) ?? categories[0];
   const [showApology, setShowApology] = useState(false);
   const [shaking, setShaking] = useState(false);
@@ -321,7 +323,7 @@ function ComplaintCard({
                 </>
               )}
               {isMine && <button aria-label={t("common.delete")}
-                onClick={() => { if (confirm(t("common.deleteConfirm"))) void store.complaints.remove(c.id); }}
+                onClick={async () => { if (await askConfirm(t("common.deleteConfirm"))) void store.complaints.remove(c.id); }}
                 className="p-1.5 rounded-full opacity-50 hover:opacity-100 hover:text-rose-500 transition-all"
               >
                 <Trash2 size={12} />
