@@ -68,6 +68,21 @@ body {
   background-attachment: fixed;
 }
 
+/* 极轻磨砂微颗粒：消除大屏渐变色带并增强液态玻璃纸感，零额外网络请求 */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.022;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+[data-theme="dark"] body::after {
+  opacity: 0.032;
+}
+
 @layer components {
   /* ========== 液态玻璃核心样式 ========== */
   .glass {
@@ -101,8 +116,12 @@ body {
   }
 
   [data-theme="dark"] .glass-strong {
-    background: rgba(40, 40, 55, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(34, 32, 50, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 14px 44px 0 rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 0 rgba(255, 255, 255, 0.04);
   }
 
   .glass-light {
@@ -116,8 +135,11 @@ body {
   }
 
   [data-theme="dark"] .glass-light {
-    background: rgba(30, 30, 45, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(30, 30, 48, 0.36);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+      0 4px 18px 0 rgba(0, 0, 0, 0.24),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
   }
 
   /* 玻璃高光（Apple Liquid Glass 经典效果） */
@@ -147,30 +169,60 @@ body {
     pointer-events: none;
   }
 
+  [data-theme="dark"] .glass-highlight::before {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.04) 35%,
+      rgba(255, 255, 255, 0) 65%,
+      rgba(255, 214, 232, 0.14) 100%
+    );
+  }
+
   /* 马卡龙撞色按钮 */
   .btn-macaron {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(135deg, #ff8fa3 0%, #ffb6c1 100%);
+    background: linear-gradient(135deg, #ff7e97 0%, #ffa8ba 100%);
     color: white;
     font-weight: 600;
     border-radius: 9999px;
     padding: 0.625rem 1.5rem;
     box-shadow:
       0 4px 16px 0 rgba(255, 143, 163, 0.4),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.4);
-    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
+    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease, filter 0.28s ease;
+  }
+
+  .btn-macaron::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.32) 50%, transparent 75%);
+    transform: translateX(-120%);
+    transition: transform 0.65s ease;
+    pointer-events: none;
   }
 
   .btn-macaron:hover {
     transform: translateY(-2px);
     box-shadow:
-      0 8px 24px 0 rgba(255, 143, 163, 0.5),
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+      0 8px 24px 0 rgba(255, 143, 163, 0.52),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .btn-macaron:hover::after {
+    transform: translateX(120%);
   }
 
   .btn-macaron:active {
-    transform: translateY(0);
+    transform: translateY(0) scale(0.98);
+  }
+
+  [data-theme="dark"] .btn-macaron {
+    box-shadow:
+      0 6px 20px 0 rgba(255, 126, 151, 0.32),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.3);
   }
 
   .btn-glass {
@@ -185,18 +237,30 @@ body {
     box-shadow:
       0 4px 12px 0 rgba(31, 38, 135, 0.1),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.7);
-    transition: all 0.3s ease;
+    transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
   }
 
   .btn-glass:hover {
-    background: rgba(255, 255, 255, 0.7);
+    background: rgba(255, 255, 255, 0.72);
     transform: translateY(-1px);
   }
 
+  .btn-glass:active {
+    transform: translateY(0) scale(0.98);
+  }
+
   [data-theme="dark"] .btn-glass {
-    background: rgba(40, 40, 55, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(42, 40, 60, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #f0f0f5;
+    box-shadow:
+      0 4px 14px 0 rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  }
+
+  [data-theme="dark"] .btn-glass:hover {
+    background: rgba(58, 55, 82, 0.76);
+    border-color: rgba(255, 255, 255, 0.22);
   }
 
   /* 输入框玻璃风 */
@@ -208,40 +272,96 @@ body {
     border-radius: 1rem;
     padding: 0.75rem 1rem;
     color: #2d2d3d;
-    transition: all 0.3s ease;
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     width: 100%;
     outline: none;
   }
 
   .input-glass:focus {
-    background: rgba(255, 255, 255, 0.75);
-    border-color: rgba(255, 143, 163, 0.5);
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(255, 143, 163, 0.55);
     box-shadow:
-      0 0 0 3px rgba(255, 143, 163, 0.15),
+      0 0 0 3px rgba(255, 143, 163, 0.16),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.7);
   }
 
   [data-theme="dark"] .input-glass {
-    background: rgba(30, 30, 45, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(28, 28, 44, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     color: #f0f0f5;
+  }
+
+  [data-theme="dark"] .input-glass::placeholder {
+    color: rgba(240, 240, 245, 0.45);
+  }
+
+  [data-theme="dark"] .input-glass:focus {
+    background: rgba(38, 36, 58, 0.82);
+    border-color: rgba(255, 143, 163, 0.55);
+    box-shadow:
+      0 0 0 3px rgba(255, 143, 163, 0.2),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
   }
 
   /* 渐变文字 */
   .text-gradient {
-    color: #ff8fa3;
-    background: linear-gradient(135deg, #ff8fa3 0%, #d8c4ff 50%, #b8dcff 100%);
+    color: #f46b88;
+    background: linear-gradient(135deg, #f46b88 0%, #a78bfa 52%, #60a5fa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  [data-theme="dark"] .text-gradient {
+    color: #ff9eb1;
+    background: linear-gradient(135deg, #ff9eb1 0%, #d8c4ff 52%, #b8dcff 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
   }
 
   .text-gradient-warm {
-    color: #ff8fa3;
-    background: linear-gradient(135deg, #ff8fa3 0%, #ffd4b8 100%);
+    color: #f46b88;
+    background: linear-gradient(135deg, #f46b88 0%, #f59e8b 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
+  }
+
+  [data-theme="dark"] .text-gradient-warm {
+    color: #ff9eb1;
+    background: linear-gradient(135deg, #ff9eb1 0%, #ffd4b8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* 柔光流光骨架 */
+  .glass-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.34);
+    border: 1px solid rgba(255, 255, 255, 0.38);
+  }
+
+  [data-theme="dark"] .glass-skeleton {
+    background: rgba(40, 38, 58, 0.42);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.45) 50%, transparent 72%);
+    background-size: 220% 100%;
+    animation: shimmer 2.2s linear infinite;
+    pointer-events: none;
+  }
+
+  [data-theme="dark"] .glass-skeleton::after {
+    background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.1) 50%, transparent 72%);
+    background-size: 220% 100%;
   }
 
   /* 浮动球（背景装饰） */
@@ -249,9 +369,13 @@ body {
     position: absolute;
     border-radius: 50%;
     filter: blur(60px);
-    opacity: 0.5;
+    opacity: 0.48;
     pointer-events: none;
     z-index: -1;
+  }
+
+  [data-theme="dark"] .floating-orb {
+    opacity: 0.22;
   }
 
   /* 滚动条 */
@@ -292,6 +416,11 @@ body {
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  .scroll-fade-x {
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
   }
 
   .text-balance {

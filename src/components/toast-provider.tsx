@@ -3,6 +3,7 @@
 import { createContext, useContext, useCallback, useEffect, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, AlertCircle, CheckCircle, Info } from "lucide-react";
+import { useI18n } from "@/i18n";
 
 type Toast = {
   id: number;
@@ -18,6 +19,7 @@ const ToastContext = createContext<ToastCtx | null>(null);
 let toastId = 0;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { locale } = useI18n();
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const addToast = useCallback((type: Toast["type"], message: string) => {
@@ -50,11 +52,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 initial={{ opacity: 0, y: 20, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                className={`pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r ${bg} text-white text-sm font-medium shadow-glow backdrop-blur-md`}
+                className={`pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r ${bg} glass-highlight text-white text-sm font-medium shadow-glow backdrop-blur-md`}
               >
                 <Icon size={14} className="shrink-0" />
                 <span className="max-w-[260px] line-clamp-2 leading-snug">{t.message}</span>
-                <button aria-label="关闭提示" onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))} className="ml-1 p-0.5 rounded-full hover:bg-white/20 shrink-0">
+                <button aria-label={locale === "en" ? "Dismiss" : "关闭提示"} onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))} className="ml-1 p-0.5 rounded-full hover:bg-white/20 shrink-0">
                   <X size={12} />
                 </button>
               </motion.div>

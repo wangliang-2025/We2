@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: ["selector", '[data-theme="dark"]'],
   content: ["./src/**/*.{ts,tsx,js,jsx,mdx}"],
   theme: {
     extend: {
@@ -14,6 +15,19 @@ const config: Config = {
           lilac: "#D8C4FF",
           rose: "#FF8FA3",
           cream: "#FFF8F3",
+        },
+        mint: {
+          50: "#F0FDF7",
+          100: "#DCFCEB",
+          200: "#C4F5DC",
+          300: "#9BEAC4",
+          400: "#63DAA4",
+          500: "#34C386",
+          600: "#22A06B",
+          700: "#1D7F57",
+          800: "#1B6447",
+          900: "#16523B",
+          950: "#0B2E21",
         },
         glass: {
           DEFAULT: "rgba(255, 255, 255, 0.45)",
