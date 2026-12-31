@@ -14,23 +14,32 @@ export async function GET(req: Request) {
     }
     const q = raw.toLowerCase();
 
-    const [recentMessages, recentQuestions, recentEvents] = await Promise.all([
+    // 使用数据库 contains 覆盖全量历史消息与日程（不再截断于最近 400 条）；SQLite LIKE 对 ASCII 不区分大小写
+    const [matchedMessages, recentQuestions, matchedEvents] = await Promise.all([
       prisma.message.findMany({
-        where: { coupleId: me.coupleId },
+        where: { coupleId: me.coupleId, text: { contains: raw } },
         orderBy: [{ createdAt: "desc" }],
-        take: 400,
+        take: 40,
         select: { id: true, text: true, type: true, createdAt: true },
       }),
       prisma.dailyQuestion.findMany({
         where: { coupleId: me.coupleId },
         include: { answers: true },
         orderBy: [{ date: "desc" }],
-        take: 120,
+        take: 400,
       }),
       prisma.calendarEvent.findMany({
-        where: { coupleId: me.coupleId },
+        where: {
+          coupleId: me.coupleId,
+          OR: [
+            { title: { contains: raw } },
+            { location: { contains: raw } },
+            { notes: { contains: raw } },
+            { eventDate: { contains: raw } },
+          ],
+        },
         orderBy: [{ eventDate: "desc" }],
-        take: 150,
+        take: 25,
         select: {
           id: true,
           title: true,
@@ -43,7 +52,7 @@ export async function GET(req: Request) {
       }),
     ]);
 
-    const messages = recentMessages
+    const messages = matchedMessages
       .filter((m) => {
         if (messageImage(m.text) || messageAudio(m.text)) return false;
         return m.text.toLowerCase().includes(q);
@@ -82,21 +91,14 @@ export async function GET(req: Request) {
       }
     }
 
-    const events = recentEvents
-      .filter((ev) =>
-        [ev.title, ev.location, ev.notes, ev.eventDate].some((v) =>
-          v?.toLowerCase().includes(q)
-        )
-      )
-      .slice(0, 12)
-      .map((ev) => ({
-        id: ev.id,
-        title: ev.title,
-        eventDate: ev.eventDate,
-        kind: ev.kind,
-        location: ev.location,
-        status: ev.status,
-      }));
+    const events = matchedEvents.slice(0, 12).map((ev) => ({
+      id: ev.id,
+      title: ev.title,
+      eventDate: ev.eventDate,
+      kind: ev.kind,
+      location: ev.location,
+      status: ev.status,
+    }));
 
     return { messages, questions, events };
   });

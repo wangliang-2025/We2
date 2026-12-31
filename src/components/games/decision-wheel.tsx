@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { Dices, Plus, Sparkles, X, Send, RefreshCw } from "lucide-react";
@@ -54,6 +54,11 @@ export function DecisionWheel() {
   const [spinning, setSpinning] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => {
+    if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+  }, []);
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -138,7 +143,8 @@ export function DecisionWheel() {
     const delta = (targetMod - currentMod + 360) % 360;
     const nextRot = rotation + 5 * 360 + delta;
     setRotation(nextRot);
-    setTimeout(() => {
+    if (spinTimerRef.current) clearTimeout(spinTimerRef.current);
+    spinTimerRef.current = setTimeout(() => {
       setWinner(options[chosenIdx]);
       setSpinning(false);
     }, 3900);

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { apiHandler, requireUser, ApiError } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { publish } from "@/lib/event-bus";
-import { homeToday } from "@/lib/calendar";
+import { addDaysToDateOnly, homeToday } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +22,15 @@ export async function GET() {
     });
     const partner = members.find((u) => u.id !== me.id) ?? null;
 
+    const cutoffDate = addDaysToDateOnly(today, -400);
     const habits = await prisma.coupleHabit.findMany({
       where: { coupleId: me.coupleId, archived: false },
       include: {
         checkins: {
+          where: { date: { gte: cutoffDate } },
           orderBy: { date: "desc" },
-          take: 180,
         },
+        _count: { select: { checkins: true } },
       },
       orderBy: { createdAt: "asc" },
     });
@@ -88,7 +90,7 @@ export async function GET() {
         partnerDoneToday,
         streak,
         week,
-        totalCheckins: h.checkins.length,
+        totalCheckins: h._count.checkins,
         createdAt: h.createdAt.toISOString(),
       };
     });

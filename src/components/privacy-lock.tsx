@@ -1,12 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Delete, Heart, Lock, ShieldCheck } from "lucide-react";
+import { Delete, Heart, Lock, LogOut, ShieldCheck } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { api } from "@/lib/api-client";
+import { resetStore } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "we2_privacy_lock_v1";
+const PUBLIC_PATHS = ["/login", "/register", "/join", "/offline"];
 
 export type PrivacyLockConfig = {
   enabled: boolean;
@@ -64,12 +68,16 @@ export function triggerPrivacyLockNow(): void {
 }
 
 export function PrivacyLockOverlay() {
+  const pathname = usePathname();
+  const router = useRouter();
   const { locale } = useI18n();
   const en = locale === "en";
+  const isPublic = PUBLIC_PATHS.includes(pathname);
   const [config, setConfig] = useState<PrivacyLockConfig | null>(null);
   const [locked, setLocked] = useState(false);
   const [digits, setDigits] = useState("");
   const [shaking, setShaking] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const hiddenAtRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -79,18 +87,20 @@ export function PrivacyLockOverlay() {
       if (!cfg) setLocked(false);
     };
     sync();
-    // 冷启动已启用隐私锁时立即锁屏
-    if (readPrivacyLock()?.enabled) setLocked(true);
+    // 冷启动已启用隐私锁且在受保护页面时立即锁屏
+    if (readPrivacyLock()?.enabled && !PUBLIC_PATHS.includes(window.location.pathname)) {
+      setLocked(true);
+    }
 
     const onLockNow = () => {
-      if (readPrivacyLock()?.enabled) {
+      if (readPrivacyLock()?.enabled && !PUBLIC_PATHS.includes(window.location.pathname)) {
         setDigits("");
         setLocked(true);
       }
     };
     const onVis = () => {
       const cfg = readPrivacyLock();
-      if (!cfg?.enabled) return;
+      if (!cfg?.enabled || PUBLIC_PATHS.includes(window.location.pathname)) return;
       if (document.visibilityState === "hidden") {
         hiddenAtRef.current = Date.now();
         if (cfg.timeoutSec === 0) {
@@ -116,6 +126,17 @@ export function PrivacyLockOverlay() {
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
+
+  const showOverlay = locked && Boolean(config) && !isPublic;
+
+  useEffect(() => {
+    if (!showOverlay) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showOverlay]);
 
   const verify = useCallback(
     async (pin: string) => {
@@ -151,8 +172,24 @@ export function PrivacyLockOverlay() {
     setDigits((prev) => prev.slice(0, -1));
   }, []);
 
+  // 忘记本地 4 位锁屏密码时的安全逃生路径：退出当前会话并清除本地锁，必须用真实账号密码重新登录
+  const forgotPinReset = async () => {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await api.logout().catch(() => {});
+    } finally {
+      disablePrivacyLock();
+      resetStore();
+      setLocked(false);
+      setDigits("");
+      setResetting(false);
+      router.replace("/login");
+    }
+  };
+
   useEffect(() => {
-    if (!locked) return;
+    if (!showOverlay) return;
     const onKey = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
@@ -164,11 +201,11 @@ export function PrivacyLockOverlay() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [locked, pushDigit, backspace]);
+  }, [showOverlay, pushDigit, backspace]);
 
   return (
     <AnimatePresence>
-      {locked && config && (
+      {showOverlay && (
         <motion.div
           role="dialog"
           aria-modal="true"
@@ -216,7 +253,7 @@ export function PrivacyLockOverlay() {
                   key={n}
                   type="button"
                   onClick={() => pushDigit(n)}
-                  className="h-13 py-3 rounded-2xl glass-light glass-highlight text-lg font-semibold hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all tabular-nums"
+                  className="py-3 rounded-2xl glass-light glass-highlight text-lg font-semibold hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all tabular-nums"
                 >
                   {n}
                 </button>
@@ -227,7 +264,7 @@ export function PrivacyLockOverlay() {
               <button
                 type="button"
                 onClick={() => pushDigit("0")}
-                className="h-13 py-3 rounded-2xl glass-light glass-highlight text-lg font-semibold hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all tabular-nums"
+                className="py-3 rounded-2xl glass-light glass-highlight text-lg font-semibold hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all tabular-nums"
               >
                 0
               </button>
@@ -235,11 +272,21 @@ export function PrivacyLockOverlay() {
                 type="button"
                 aria-label={en ? "Backspace" : "退格"}
                 onClick={backspace}
-                className="h-13 py-3 rounded-2xl glass-light glass-highlight grid place-items-center hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all"
+                className="py-3 rounded-2xl glass-light glass-highlight grid place-items-center hover:bg-white/65 dark:hover:bg-white/15 active:scale-95 transition-all"
               >
                 <Delete size={18} />
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={() => void forgotPinReset()}
+              className="text-[11px] opacity-55 hover:opacity-100 hover:text-rose-500 inline-flex items-center gap-1 transition-all"
+            >
+              <LogOut size={11} />
+              {en ? "Forgot PIN? Sign out & reset" : "忘记密码？退出登录并重置锁屏"}
+            </button>
           </motion.div>
         </motion.div>
       )}

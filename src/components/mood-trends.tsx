@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { formatDate } from "@/lib/utils";
 import { useI18n } from "@/i18n";
@@ -71,7 +71,18 @@ function computeMoodStats() {
 export function MoodTrends() {
   const { locale } = useI18n();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const stats = computeMoodStats();
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const onSync = () => setTick((n) => n + 1);
+    window.addEventListener("ld:storage", onSync);
+    return () => window.removeEventListener("ld:storage", onSync);
+  }, []);
+
+  const stats = useMemo(() => {
+    void tick;
+    return computeMoodStats();
+  }, [tick]);
   const en = locale === "en";
 
   const series = useMemo(() => (stats ? buildLast30Days(stats.moods) : []), [stats]);

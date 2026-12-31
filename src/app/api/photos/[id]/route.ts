@@ -3,6 +3,7 @@ import { publish } from "@/lib/event-bus";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiHandler, requireUser, ApiError } from "@/lib/auth";
+import { isDateOnly } from "@/lib/calendar";
 
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -15,9 +16,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if ("caption" in body) data.caption = body.caption === "" ? null : body.caption;
     if ("location" in body) data.location = body.location === "" ? null : body.location;
     if ("album" in body) data.album = body.album === "" ? null : body.album;
-    if (typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
-      const dt = new Date(`${body.date}T12:00:00.000Z`);
-      if (!Number.isNaN(dt.getTime())) data.createdAt = dt;
+    if ("date" in body && body.date !== undefined && body.date !== null && body.date !== "") {
+      if (!isDateOnly(body.date)) throw new ApiError(400, "拍摄日期格式无效");
+      data.createdAt = new Date(`${body.date}T12:00:00.000Z`);
     }
     const saved = await prisma.photo.update({
       where: { id: params.id },

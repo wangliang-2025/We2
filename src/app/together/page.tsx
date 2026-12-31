@@ -615,6 +615,11 @@ function SavingsSection() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {g.totalCents >= g.targetCents && (
+                    <span className="px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-rose-400 text-white text-[11px] font-bold shadow-glow">
+                      🎉 {en ? "Goal reached!" : "已达成！"}
+                    </span>
+                  )}
                   <span className="px-2.5 py-1 rounded-full bg-rose-400/15 text-rose-500 dark:text-rose-300 text-xs font-bold tabular-nums">
                     {g.progress}%
                   </span>
@@ -671,11 +676,12 @@ function SavingsSection() {
                 <div className="glass-light rounded-2xl p-3 flex flex-wrap gap-2 items-center">
                   <input
                     type="number"
-                    min={1}
+                    min={0.01}
+                    step="0.01"
                     max={1000000}
                     value={depYuan}
                     onChange={(e) => setDepYuan(e.target.value)}
-                    placeholder={en ? "Amount (¥)" : "金额（元）"}
+                    placeholder={en ? "Amount (¥)" : "金额（如 5.20）"}
                     className="input-glass text-xs py-2 w-28"
                   />
                   <input

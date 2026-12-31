@@ -78,6 +78,7 @@ export default function SettingsPage() {
     }
     await store.flushWrites();
     try { await api.logout(); } catch { toast("error", en ? "Sign out failed, check your network." : "退出失败，请检查网络后重试"); return; }
+    disablePrivacyLock();
     router.replace("/login");
   };
 

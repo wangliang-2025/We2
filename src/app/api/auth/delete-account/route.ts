@@ -37,6 +37,9 @@ export async function POST(req: NextRequest) {
       await tx.preferenceItem.deleteMany({ where: { userId: me.id } });
       await tx.homeLayout.deleteMany({ where: { userId: me.id } });
       await tx.reviewAlbum.deleteMany({ where: { userId: me.id } });
+      await tx.stickyNote.deleteMany({ where: { authorId: me.id } });
+      await tx.habitCheckin.deleteMany({ where: { userId: me.id } });
+      await tx.savingsDeposit.deleteMany({ where: { userId: me.id } });
       await tx.trash.deleteMany({ where: { ownerId: me.id } });
       const archives = await tx.archiveMember.findMany({ where: { userId: me.id } });
       for (const archive of archives) {
