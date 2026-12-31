@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/confirm-provider";
 import { store, type Photo } from "@/lib/storage";
 import { api, request } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart, Download } from "lucide-react";
+import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart, Download, Calendar } from "lucide-react";
 import { motion } from "framer-motion";
 
 type View = "grid" | "waterfall" | "polaroid" | "timeline";
@@ -31,6 +31,7 @@ export default function AlbumPage() {
   const [preview, setPreview] = useState<Photo | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBatch, setUploadBatch] = useState<{ total: number; done: number; failed: number } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [albumFilter, setAlbumFilter] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
   const [pending, setPending] = useState(false);
@@ -154,7 +155,31 @@ export default function AlbumPage() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-up">
+    <div
+      className={cn("space-y-5 animate-fade-up relative rounded-3xl transition-shadow", dragOver && "ring-2 ring-rose-400/70")}
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        void handleFiles(e.dataTransfer.files);
+      }}
+    >
+      {dragOver && (
+        <div className="fixed inset-0 z-40 bg-rose-50/70 dark:bg-rose-950/70 backdrop-blur-sm grid place-items-center pointer-events-none">
+          <div className="glass-strong glass-highlight rounded-3xl px-8 py-5 flex items-center gap-3 text-base font-semibold text-rose-500 shadow-glow">
+            <Upload size={22} />
+            {en ? "Drop photos anywhere to upload" : "松手即可批量上传照片"}
+          </div>
+        </div>
+      )}
       <PageHeader
         title={t("album.title")}
         subtitle={t("album.subtitle")}
@@ -478,6 +503,8 @@ function Lightbox({
   const [caption, setCaption] = useState(photo.caption || "");
   const [location, setLocation] = useState(photo.location || "");
   const [album, setAlbum] = useState(photo.album || "");
+  const initialDate = formatDate(photo.createdAt);
+  const [date, setDate] = useState(initialDate);
   const en = locale === "en";
 
   // 预加载上一张与下一张原图，灯箱左右切换零等待
@@ -528,7 +555,11 @@ function Lightbox({
 
   const [saving, setSaving] = useState(false);
   const touch = useRef<{ x: number; y: number }>();
-  const dirty = caption !== (photo.caption ?? "") || location !== (photo.location ?? "") || album !== (photo.album ?? "");
+  const dirty =
+    caption !== (photo.caption ?? "") ||
+    location !== (photo.location ?? "") ||
+    album !== (photo.album ?? "") ||
+    date !== initialDate;
   const move = async (action?: () => void) => {
     if (!action || saving) return;
     if (!dirty || (await askConfirm(t("common.discard")))) action();
@@ -537,7 +568,12 @@ function Lightbox({
     if (saving) return;
     if (!dirty) return onClose();
     setSaving(true);
-    const ok = await store.photos.update(photo.id, { caption: caption.trim(), location: location.trim(), album: album.trim() });
+    const ok = await store.photos.update(photo.id, {
+      caption: caption.trim(),
+      location: location.trim(),
+      album: album.trim(),
+      ...(date !== initialDate ? { date } : {}),
+    });
     setSaving(false);
     if (ok) onClose();
   };
@@ -614,17 +650,32 @@ function Lightbox({
                   className="input-glass pl-9"
                 />
               </div>
-              <div className="relative">
-                <FolderOpen
-                  size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
-                />
-                <input
-                  value={album}
-                  onChange={(e) => setAlbum(e.target.value)}
-                  placeholder={locale === "en" ? "Album name" : "相册名称（如：第一次旅行）"}
-                  className="input-glass pl-9"
-                />
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <FolderOpen
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
+                  />
+                  <input
+                    value={album}
+                    onChange={(e) => setAlbum(e.target.value)}
+                    placeholder={locale === "en" ? "Album name" : "相册名称（如：第一次旅行）"}
+                    className="input-glass pl-9"
+                  />
+                </div>
+                <div className="relative">
+                  <Calendar
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50"
+                  />
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    aria-label={en ? "Photo date" : "拍摄日期"}
+                    className="input-glass pl-9"
+                  />
+                </div>
               </div>
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs opacity-60">{formatDate(photo.createdAt, true)}</div>

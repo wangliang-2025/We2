@@ -10,7 +10,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
-import { api, RequestError } from "@/lib/api-client";
+import { api, request, RequestError } from "@/lib/api-client";
 import { store, type Diary } from "@/lib/storage";
 import {
   deleteLocalDraft,
@@ -19,7 +19,7 @@ import {
   saveLocalDraft,
 } from "@/lib/offline-store";
 import { formatDate, cn } from "@/lib/utils";
-import { BookHeart, Plus, Lock, Globe, Hourglass, Trash2, Pencil, X, Copy, AlertTriangle } from "lucide-react";
+import { BookHeart, Plus, Lock, Globe, Hourglass, Trash2, Pencil, X, Copy, AlertTriangle, Sparkles, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 const moodEmojis = ["😢", "🙁", "😐", "🙂", "😍"];
@@ -285,6 +285,9 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
   const [weather, setWeather] = useState(initial?.weather || "");
   const [privacy, setPrivacy] = useState<"public" | "private" | "capsule">(initial?.privacy ?? "public");
   const [unlockAt, setUnlockAt] = useState(initial?.unlockAt || "");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<string | null>(null);
+  const [aiNote, setAiNote] = useState("");
 
   const viewer = useRef(store.myId());
   const coupleId = useRef(store.coupleId());
@@ -644,6 +647,35 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
     }
   };
 
+  const polishWithAi = async () => {
+    const trimmed = content.trim();
+    if (!trimmed || aiBusy) return;
+    const ok = await askConfirm({
+      message: en
+        ? "Send this diary text to your configured external AI service for gentle polishing?"
+        : "将当前日记正文发送给已配置的外部 AI 服务进行温柔润色（不会自动覆盖原稿）。确认继续吗？",
+      tone: "default",
+    });
+    if (!ok) return;
+    setAiBusy(true);
+    setAiNote("");
+    try {
+      const res = await request<{ source: "ai" | "original"; content: string; reason?: string }>("/api/ai/assist", {
+        method: "POST",
+        body: JSON.stringify({ feature: "diaryPolish", input: trimmed.slice(0, 4000), confirmed: true }),
+      });
+      if (res.source === "ai") {
+        setAiSuggestion(res.content);
+      } else {
+        setAiNote(res.reason || (en ? "AI polishing is not enabled in Settings." : "未开启 AI 日记润色授权，可在设置中配置。"));
+      }
+    } catch (err) {
+      setAiNote(err instanceof Error ? err.message : en ? "Polish failed" : "润色失败");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   return (
     <ModalLayer onClose={dismiss} busy={saving}
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -726,6 +758,42 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
             placeholder={t("diary.content")}
             className="input-glass min-h-[160px] resize-none leading-relaxed"
           />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={!content.trim() || aiBusy}
+              onClick={() => void polishWithAi()}
+              className="btn-glass text-xs py-1.5 px-3 inline-flex items-center gap-1.5 disabled:opacity-40"
+            >
+              {aiBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-purple-400" />}
+              {en ? "AI Polish" : "✨ AI 润色"}
+            </button>
+            {aiNote && <span className="text-[11px] opacity-70">{aiNote}</span>}
+          </div>
+          {aiSuggestion && (
+            <div className="glass-light rounded-2xl p-3 space-y-2 border border-purple-300/40 text-xs">
+              <div className="flex items-center justify-between font-medium text-purple-600 dark:text-purple-300">
+                <span className="inline-flex items-center gap-1"><Sparkles size={12} /> {en ? "Polished preview" : "AI 润色建议"}</span>
+                <button type="button" onClick={() => setAiSuggestion(null)} className="opacity-60 hover:opacity-100"><X size={13} /></button>
+              </div>
+              <p className="whitespace-pre-wrap break-words leading-relaxed opacity-90">{aiSuggestion}</p>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setAiSuggestion(null)} className="btn-glass text-[11px] py-1 px-3">
+                  {en ? "Keep original" : "保留原稿"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContent(aiSuggestion);
+                    setAiSuggestion(null);
+                  }}
+                  className="btn-macaron text-[11px] py-1 px-3"
+                >
+                  {en ? "Apply" : "应用润色"}
+                </button>
+              </div>
+            </div>
+          )}
           <div>
             <div className="text-xs opacity-70 mb-2">{t("diary.mood")}</div>
             <div className="flex gap-2">

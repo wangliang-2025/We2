@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useConfirm } from "@/components/confirm-provider";
-import { Brush, Eraser, RotateCcw, Download, Users } from "lucide-react";
+import { Brush, Eraser, RotateCcw, Download, Users, Undo2 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { store } from "@/lib/storage";
 import type { DrawAction } from "@/lib/drawing";
@@ -34,7 +34,8 @@ function paint(canvas: HTMLCanvasElement, action: DrawAction) {
 }
 
 export function DrawBoard() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
   const askConfirm = useConfirm();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(colors[0]);
@@ -43,6 +44,9 @@ export function DrawBoard() {
   const pointer = useRef<number | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const batch = useRef<DrawAction[]>([]);
+  const strokesRef = useRef<DrawAction[][]>([]);
+  const currentStrokeRef = useRef<DrawAction[] | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const sending = useRef(Promise.resolve());
   const [failed, setFailed] = useState(false);
@@ -109,27 +113,54 @@ export function DrawBoard() {
     const rect = e.currentTarget.getBoundingClientRect();
     const pos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     const start = last.current ?? pos;
-    draw({
+    const seg: DrawAction = {
       x1: start.x, y1: start.y, x2: pos.x, y2: pos.y,
       width: rect.width, height: rect.height, color, size, erasing,
-    });
+    };
+    currentStrokeRef.current?.push(seg);
+    draw(seg);
     last.current = pos;
   };
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointer.current !== null || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointer.current = e.pointerId;
+    currentStrokeRef.current = [];
     onMove(e);
   };
   const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointer.current !== e.pointerId) return;
     pointer.current = null;
     last.current = null;
+    if (currentStrokeRef.current && currentStrokeRef.current.length > 0) {
+      strokesRef.current.push(currentStrokeRef.current);
+      if (strokesRef.current.length > 40) strokesRef.current.shift();
+      setCanUndo(strokesRef.current.length > 0);
+    }
+    currentStrokeRef.current = null;
+    flush();
+  };
+  const undo = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || strokesRef.current.length === 0) return;
+    strokesRef.current.pop();
+    setCanUndo(strokesRef.current.length > 0);
+    paint(canvas, { clear: true });
+    const replay: DrawAction[] = [{ clear: true }];
+    for (const stroke of strokesRef.current) {
+      for (const seg of stroke) {
+        paint(canvas, seg);
+        replay.push(seg);
+      }
+    }
+    batch.current.push(...replay);
     flush();
   };
   const clear = async () => {
     if (!(await askConfirm(t("games.confirmClear")))) return;
     setFailed(false);
+    strokesRef.current = [];
+    setCanUndo(false);
     draw({ clear: true });
   };
 
@@ -213,6 +244,14 @@ export function DrawBoard() {
           />
         </div>
         <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={undo}
+            className="btn-glass text-sm px-4 flex items-center justify-center gap-1.5 disabled:opacity-40"
+          >
+            <Undo2 size={14} /> {en ? "Undo" : "撤销"}
+          </button>
           <button onClick={clear} className="btn-glass text-sm flex-1 flex items-center justify-center gap-1.5">
             <RotateCcw size={14} /> {t("games.drawClear")}
           </button>

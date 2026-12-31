@@ -7,10 +7,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { SharedCalendar } from "@/components/calendar/shared-calendar";
 import { useI18n } from "@/i18n";
-import { useUndoToast } from "@/components/toast-provider";
+import { useToast, useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Anniversary } from "@/lib/storage";
-import { CalendarDays, CalendarHeart, Plus, Pencil, Trash2, X, Sparkles } from "lucide-react";
+import { request } from "@/lib/api-client";
+import { CalendarDays, CalendarHeart, Plus, Pencil, Trash2, X, Sparkles, Loader2, Copy } from "lucide-react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { nextOccurrence, daysBetween } from "@/lib/calendar";
 import { cn, formatDate } from "@/lib/utils";
@@ -19,6 +21,7 @@ const presetEmojis = ["💝", "🎂", "💍", "🌹", "🎉", "💖", "🍰", "�
 
 export default function AnniversaryPage() {
   const { t, locale } = useI18n();
+  const { toast } = useToast();
   const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const en = locale === "en";
@@ -26,6 +29,9 @@ export default function AnniversaryPage() {
   const [draft, setDraft] = useState<Partial<Anniversary> | null>(null);
   const [tab, setTab] = useState<"list" | "calendar">("list");
   const [calendarDate, setCalendarDate] = useState<string | undefined>(undefined);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiText, setAiText] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -48,6 +54,43 @@ export default function AnniversaryPage() {
     }
   };
 
+  const runAiIdea = async (feature: "anniversaryCopy" | "datePlan") => {
+    if (aiBusy) return;
+    const nextItem = sorted[0];
+    const profile = store.profile.get();
+    const input =
+      feature === "anniversaryCopy"
+        ? en
+          ? `Anniversary: ${nextItem?.name || "Our Anniversary"} (${nextItem?.date || profile.startDate}).`
+          : `纪念日：${nextItem?.name || "相恋纪念日"}（${nextItem?.date || profile.startDate}）。`
+        : en
+          ? `Cities: ${profile.cityA} / ${profile.cityB}. Upcoming occasion: ${nextItem?.name || "Weekend date"}.`
+          : `城市：${profile.cityA} / ${profile.cityB}，主题：${nextItem?.name || "周末约会"}。`;
+    const ok = await askConfirm({
+      message: en
+        ? `Send "${input}" to your configured AI service to generate ideas?`
+        : `将「${input}」发送给已配置的 AI 服务生成浪漫灵感。确认继续吗？`,
+      tone: "default",
+    });
+    if (!ok) return;
+    setAiBusy(true);
+    try {
+      const res = await request<{ source: "ai" | "original"; content: string; reason?: string }>("/api/ai/assist", {
+        method: "POST",
+        body: JSON.stringify({ feature, input, confirmed: true }),
+      });
+      if (res.source === "ai") {
+        setAiText(res.content);
+      } else {
+        toast("info", res.reason || (en ? "AI feature is not enabled in Settings." : "未开启该项 AI 授权，可在设置中开启。"));
+      }
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : en ? "Failed" : "生成失败");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-fade-up">
       <PageHeader
@@ -63,30 +106,92 @@ export default function AnniversaryPage() {
         }
       />
 
-      <div className="inline-flex gap-1.5 p-1 rounded-2xl glass-light">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex gap-1.5 p-1 rounded-2xl glass-light">
+          <button
+            type="button"
+            onClick={() => setTab("list")}
+            className={cn(
+              "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
+              tab === "list" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
+            )}
+          >
+            <CalendarHeart size={13} />
+            {en ? "Anniversaries" : "纪念日"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("calendar")}
+            className={cn(
+              "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
+              tab === "calendar" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
+            )}
+          >
+            <CalendarDays size={13} />
+            {en ? "Shared Calendar" : "共同日历"}
+          </button>
+        </div>
         <button
           type="button"
-          onClick={() => setTab("list")}
-          className={cn(
-            "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
-            tab === "list" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
-          )}
+          onClick={() => setAiOpen((v) => !v)}
+          className="btn-glass text-xs py-1.5 px-3 inline-flex items-center gap-1.5"
         >
-          <CalendarHeart size={13} />
-          {en ? "Anniversaries" : "纪念日"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("calendar")}
-          className={cn(
-            "px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-all",
-            tab === "calendar" ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm" : "opacity-75 hover:opacity-100"
-          )}
-        >
-          <CalendarDays size={13} />
-          {en ? "Shared Calendar" : "共同日历"}
+          <Sparkles size={13} className="text-purple-400" />
+          {en ? "AI Ideas" : "AI 浪漫灵感"}
         </button>
       </div>
+
+      {aiOpen && (
+        <GlassCard variant="strong" className="p-4 space-y-3 border border-purple-300/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold inline-flex items-center gap-1.5">
+              <Sparkles size={13} className="text-purple-400" />
+              {en ? "Generate anniversary copy or a 3-step date plan" : "一键生成纪念日寄语或 3 步约会方案"}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() => void runAiIdea("anniversaryCopy")}
+                className="btn-glass text-xs py-1 px-3 inline-flex items-center gap-1"
+              >
+                {aiBusy ? <Loader2 size={11} className="animate-spin" /> : "💌"} {en ? "Anniversary copy" : "纪念日寄语"}
+              </button>
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() => void runAiIdea("datePlan")}
+                className="btn-macaron text-xs py-1 px-3 inline-flex items-center gap-1"
+              >
+                {aiBusy ? <Loader2 size={11} className="animate-spin" /> : "🌸"} {en ? "Date plan" : "约会方案"}
+              </button>
+            </div>
+          </div>
+          {aiText && (
+            <div className="glass-light rounded-2xl p-3 space-y-2 text-xs">
+              <p className="whitespace-pre-wrap leading-relaxed opacity-90">{aiText}</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(aiText);
+                    toast("success", en ? "Copied" : "已复制");
+                  }}
+                  className="btn-glass text-[11px] py-1 px-2.5 inline-flex items-center gap-1"
+                >
+                  <Copy size={11} /> {en ? "Copy" : "复制"}
+                </button>
+                <Link
+                  href={`/chat?prefill=${encodeURIComponent(aiText)}`}
+                  className="btn-macaron text-[11px] py-1 px-2.5"
+                >
+                  {en ? "Send to Chat" : "发给 TA"}
+                </Link>
+              </div>
+            </div>
+          )}
+        </GlassCard>
+      )}
 
       {tab === "calendar" ? (
         <SharedCalendar initialDate={calendarDate} />

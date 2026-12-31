@@ -6,10 +6,12 @@ import { AutosaveField } from "@/components/ui/autosave-field";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useConfirm } from "@/components/confirm-provider";
+import { useToast } from "@/components/toast-provider";
 import { request } from "@/lib/api-client";
 import { createClientMessageId } from "@/lib/offline-store";
 import { store, type MoodEntry } from "@/lib/storage";
-import { Smile, ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
+import { Smile, ChevronLeft, ChevronRight, MessageCircle, Sparkles, Loader2, X } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { MoodTrends } from "@/components/mood-trends";
@@ -47,7 +49,11 @@ function getMonthMatrix(year: number, month: number) {
 
 export default function MoodPage() {
   const { t, locale } = useI18n();
+  const askConfirm = useConfirm();
+  const { toast } = useToast();
   const en = locale === "en";
+  const [comfortBusy, setComfortBusy] = useState(false);
+  const [comfortDraft, setComfortDraft] = useState<string | null>(null);
   const [moods, setMoods] = useState<MoodEntry[]>([]);
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
@@ -128,6 +134,41 @@ export default function MoodPage() {
       });
     } finally {
       setReactBusy(false);
+    }
+  };
+
+  const generateComfort = async () => {
+    if (comfortBusy || !selectedEntry?.theirMood) return;
+    const ok = await askConfirm({
+      message: en
+        ? "Ask your configured AI service to draft a gentle comfort note (only the mood level is sent)?"
+        : "仅发送对方今日的心情档位给已配置的 AI 服务，生成一句温柔安慰语（不会发送备注或聊天原文）。确认继续吗？",
+      tone: "default",
+    });
+    if (!ok) return;
+    setComfortBusy(true);
+    try {
+      const prompt = en
+        ? `My partner's mood today is ${selectedEntry.theirMood}/5. Write a warm, gentle comforting message.`
+        : `伴侣今天心情偏低（${selectedEntry.theirMood}/5 分），请写一句温暖真诚、不敷衍的安慰语。`;
+      const res = await request<{ source: "ai" | "original"; content: string; reason?: string }>("/api/ai/assist", {
+        method: "POST",
+        body: JSON.stringify({ feature: "comfort", input: prompt, confirmed: true }),
+      });
+      if (res.source === "ai") {
+        setComfortDraft(res.content);
+      } else {
+        setComfortDraft(
+          en
+            ? "Hey love, I saw today felt heavy for you. No need to rush—I'm right here whenever you want a hug or a chat."
+            : "看到你今天有点累啦，不用勉强自己，随时来我怀里充充电，我一直都在。"
+        );
+        if (res.reason) toast("info", res.reason);
+      }
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : en ? "Failed" : "生成失败");
+    } finally {
+      setComfortBusy(false);
     }
   };
 
@@ -290,7 +331,35 @@ export default function MoodPage() {
                 >
                   <MessageCircle size={12} /> {en ? "Talk with you" : "陪你聊聊"}
                 </Link>
+                {selectedEntry.theirMood <= 2 && (
+                  <button
+                    type="button"
+                    disabled={comfortBusy}
+                    onClick={() => void generateComfort()}
+                    className="btn-glass text-xs px-3 py-1.5 inline-flex items-center gap-1 disabled:opacity-50"
+                  >
+                    {comfortBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} className="text-purple-400" />}
+                    {en ? "Comfort note" : "温柔安慰语"}
+                  </button>
+                )}
               </div>
+              {comfortDraft && (
+                <div className="glass-light rounded-2xl p-3 space-y-2 text-xs border border-rose-300/40">
+                  <div className="flex items-center justify-between font-medium text-rose-500">
+                    <span className="inline-flex items-center gap-1"><Sparkles size={12} /> {en ? "Comfort draft" : "温柔安慰草稿"}</span>
+                    <button type="button" onClick={() => setComfortDraft(null)} className="opacity-60 hover:opacity-100"><X size={13} /></button>
+                  </div>
+                  <p className="leading-relaxed opacity-90">{comfortDraft}</p>
+                  <div className="flex justify-end">
+                    <Link
+                      href={`/chat?prefill=${encodeURIComponent(comfortDraft)}`}
+                      className="btn-macaron text-[11px] py-1 px-3"
+                    >
+                      {en ? "Send in Chat" : "去悄悄话发送"}
+                    </Link>
+                  </div>
+                </div>
+              )}
               {reactFeedback && (
                 <p role="status" className={cn("text-xs", reactFeedback.ok ? "text-emerald-600 dark:text-emerald-300" : "text-rose-500")}>
                   {reactFeedback.text}
