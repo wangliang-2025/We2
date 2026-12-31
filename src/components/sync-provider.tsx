@@ -6,18 +6,38 @@ import { api, RequestError } from "@/lib/api-client";
 import { hydrateFromServer, resetStore, store } from "@/lib/storage";
 import { pauseOutboxForAuth } from "@/lib/offline-store";
 import { flushOutboxQueue } from "@/lib/outbox";
+import { useI18n } from "@/i18n";
 
-const PUBLIC_PATHS = ["/login", "/register", "/join"];
-const FALLBACK_INTERVAL = 30000; // SSE 掉线时的轮询兜底（30 秒）
-const SSE_DEBOUNCE_MS = 400;     // SSE 事件去抖，避免批量事件频繁刷
+const PUBLIC_PATHS = ["/login", "/register", "/join", "/offline"];
+const FALLBACK_INTERVAL_DISCONNECTED = 30_000; // SSE 掉线时 30 秒兜底轮询
+const FALLBACK_INTERVAL_CONNECTED = 120_000;   // SSE 正常在线时 120 秒低频心跳核对
+const SSE_DEBOUNCE_MS = 400;                   // SSE 事件去抖，避免批量事件频繁刷
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { locale, t } = useI18n();
+  const en = locale === "en";
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const isPublic = PUBLIC_PATHS.includes(pathname);
   const myIdRef = useRef<string | null>(null);
+
+  // 动态同步浏览器标签页标题未读数，便于后台挂起时第一时间察觉新消息
+  useEffect(() => {
+    if (isPublic) {
+      document.title = `${t("app.name")} · Our Little Home`;
+      return;
+    }
+    const updateTitle = () => {
+      const base = `${t("app.name")} · Our Little Home`;
+      const count = pathname === "/chat" ? 0 : store.unreadCount();
+      document.title = count > 0 ? `(${count > 99 ? "99+" : count}) ${base}` : base;
+    };
+    updateTitle();
+    window.addEventListener("ld:storage", updateTitle);
+    return () => window.removeEventListener("ld:storage", updateTitle);
+  }, [isPublic, pathname, t]);
 
   useEffect(() => {
     if (isPublic) {
@@ -29,9 +49,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.removeItem("ld_cache"); } catch {}
     let alive = true;
     let es: EventSource | null = null;
+    let sseConnectedOnce = false;
     let retryTimer: ReturnType<typeof setInterval> | undefined;
     let reminderTimer: ReturnType<typeof setInterval> | undefined;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const expired = () => {
@@ -64,13 +85,35 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       }, SSE_DEBOUNCE_MS);
     };
 
+    const scheduleNextPoll = () => {
+      if (!alive) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      const delay =
+        es && es.readyState === EventSource.OPEN
+          ? FALLBACK_INTERVAL_CONNECTED
+          : FALLBACK_INTERVAL_DISCONNECTED;
+      pollTimer = setTimeout(() => {
+        if (!alive) return;
+        if (store.isLoggedIn() && document.visibilityState === "visible") {
+          hydrateFromServer().catch(handleError);
+        }
+        scheduleNextPoll();
+      }, delay);
+    };
+
     const connectSSE = () => {
       if (!alive) return;
       try {
         es = new EventSource("/api/events");
         es.addEventListener("hello", (ev) => {
           store.setPartnerOnline(JSON.parse(ev.data).partnerOnline);
-          scheduleHydrate();
+          // 首次建连紧随 init() 的 hydrateFromServer()，无需立刻二次全量拉取；仅断线重连后补拉
+          if (sseConnectedOnce) {
+            scheduleHydrate();
+          } else {
+            sseConnectedOnce = true;
+          }
+          scheduleNextPoll();
         });
         es.onmessage = (ev) => {
           try {
@@ -122,6 +165,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         };
         es.onerror = () => {
           store.setPartnerOnline(false);
+          scheduleNextPoll();
           if (es?.readyState === EventSource.CLOSED) scheduleHydrate();
         };
       } catch (e) {
@@ -143,12 +187,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         reminderTimer = setInterval(checkDates, 6 * 3600_000);
         retryTimer = setInterval(() => { if (alive && !document.hidden) void api.retryDue().catch(handleError); }, 60000);
 
-        // 兜底：SSE 可能被代理掐，每 30 秒也轮询一下
-        pollTimer = setInterval(() => {
-          if (store.isLoggedIn() && document.visibilityState === "visible") {
-            hydrateFromServer().catch(handleError);
-          }
-        }, FALLBACK_INTERVAL);
+        scheduleNextPoll();
       } catch (err) {
         handleError(err);
       }
@@ -179,7 +218,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       if (debounceTimer) clearTimeout(debounceTimer);
       clearInterval(reminderTimer);
       clearInterval(retryTimer);
-      if (pollTimer) clearInterval(pollTimer);
+      if (pollTimer) clearTimeout(pollTimer);
       if (es) es.close();
       document.removeEventListener("visibilitychange", onVis);
     };
@@ -187,11 +226,20 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
 
   if (!ready && !isPublic) {
     return (
-      <div className="fixed inset-0 grid place-items-center">
-        <div className="glass glass-highlight rounded-3xl px-8 py-6 flex items-center gap-3">
-          {failed ? <button className="btn-glass text-sm" onClick={() => window.location.reload()}>加载失败，点击重试</button> : <>
-          <div className="w-2 h-2 rounded-full bg-rose-400 animate-pulse-soft" />
-          <span className="text-sm opacity-70">正在打开你们的小屋...</span></>}
+      <div className="fixed inset-0 grid place-items-center px-4">
+        <div className="glass-strong glass-highlight rounded-3xl px-8 py-6 flex items-center gap-3 shadow-glass-lg">
+          {failed ? (
+            <button type="button" className="btn-glass text-sm" onClick={() => window.location.reload()}>
+              {en ? "Failed to load, tap to retry" : "加载失败，点击重试"}
+            </button>
+          ) : (
+            <>
+              <div className="w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse-soft shadow-glow" />
+              <span className="text-sm opacity-75">
+                {en ? "Opening your little home…" : "正在打开你们的小屋…"}
+              </span>
+            </>
+          )}
         </div>
       </div>
     );

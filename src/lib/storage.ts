@@ -192,6 +192,7 @@ function emit() {
 }
 
 let lastFullSync = 0;
+let lastSyncFingerprint = "";
 let generation = 0;
 let revision = 0;
 let writes = Promise.resolve();
@@ -217,6 +218,7 @@ export function resetStore() {
   reading = false;
   counts = { messages: 0, diaries: 0 };
   lastFullSync = 0;
+  lastSyncFingerprint = "";
   syncing = null;
   refreshAgain = false;
   writes = Promise.resolve();
@@ -273,6 +275,17 @@ async function refresh(session: number) {
       refreshAgain = true;
       continue;
     }
+    const prevFingerprint = lastSyncFingerprint;
+    const nextFingerprint = JSON.stringify({
+      latest,
+      me,
+      partner,
+      couple,
+      unread: account.unread,
+      readId: account.readId,
+      partnerReadAt: account.partnerReadAt ?? null,
+      partnerReadId: account.partnerReadId ?? null,
+    });
     versions = latest;
     albums = account.albums;
     photoCount = account.photos;
@@ -291,7 +304,10 @@ async function refresh(session: number) {
       partnerReadId: account.partnerReadId ?? null,
     };
     lastFullSync = Date.now();
-    emit();
+    lastSyncFingerprint = nextFingerprint;
+    if (prevFingerprint !== nextFingerprint) {
+      emit();
+    }
   } while (refreshAgain);
 }
 
