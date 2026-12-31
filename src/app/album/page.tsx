@@ -8,12 +8,12 @@ import { useEffect, useState, useRef } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
-import { useToast } from "@/components/toast-provider";
+import { useToast, useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Photo } from "@/lib/storage";
 import { api, request } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart } from "lucide-react";
+import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart, Download } from "lucide-react";
 import { motion } from "framer-motion";
 
 type View = "grid" | "waterfall" | "polaroid" | "timeline";
@@ -23,13 +23,14 @@ export default function AlbumPage() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const { toast } = useToast();
+  const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const en = locale === "en";
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [view, setView] = useState<View>("grid");
   const [preview, setPreview] = useState<Photo | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(0);
+  const [uploadBatch, setUploadBatch] = useState<{ total: number; done: number; failed: number } | null>(null);
   const [albumFilter, setAlbumFilter] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
   const [pending, setPending] = useState(false);
@@ -103,7 +104,9 @@ export default function AlbumPage() {
     if (!files) return;
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) return;
-    setUploading((prev) => prev + list.length);
+    let succeeded = 0;
+    let failedCount = 0;
+    setUploadBatch({ total: list.length, done: 0, failed: 0 });
     for (const file of list) {
       try {
         const result = await api.uploadImage(file, original);
@@ -113,18 +116,41 @@ export default function AlbumPage() {
           thumbnail: result.thumbnail,
           caption: "",
         });
-        toast("success", en ? "Photo uploaded" : "照片已上传");
-      } catch (err) {
-        toast("error", `${en ? "Upload failed: " : "上传失败："}${err instanceof Error ? err.message : err}`);
+        succeeded++;
+      } catch {
+        failedCount++;
       } finally {
-        setUploading((n) => Math.max(0, n - 1));
+        setUploadBatch((prev) =>
+          prev ? { ...prev, done: prev.done + 1, failed: failedCount } : null
+        );
       }
+    }
+    setUploadBatch(null);
+    if (failedCount === 0) {
+      toast(
+        "success",
+        list.length === 1
+          ? en ? "Photo uploaded" : "照片已上传"
+          : en ? `Uploaded ${succeeded} photos` : `已上传 ${succeeded} 张照片`
+      );
+    } else if (succeeded > 0) {
+      toast(
+        "info",
+        en
+          ? `Uploaded ${succeeded}, ${failedCount} failed`
+          : `已上传 ${succeeded} 张，${failedCount} 张失败`
+      );
+    } else {
+      toast("error", en ? "Upload failed" : "照片上传失败，请重试");
     }
   };
 
   const currentIndex = filteredPhotos.findIndex(photo => photo.id === preview?.id);
   const remove = async (id: string) => {
-    if (await askConfirm(t("album.deleteConfirm")) && await store.photos.remove(id)) setPreview(null);
+    if (await askConfirm(t("album.deleteConfirm")) && await store.photos.remove(id)) {
+      setPreview(null);
+      undoToast(id);
+    }
   };
 
   return (
@@ -136,12 +162,12 @@ export default function AlbumPage() {
         actions={
           <button
             onClick={() => fileRef.current?.click()}
-            disabled={uploading > 0}
+            disabled={Boolean(uploadBatch)}
             className="btn-macaron text-sm flex items-center gap-1.5 disabled:opacity-60"
           >
-            {uploading > 0 ? (
+            {uploadBatch ? (
               <>
-                <Loader2 size={16} className="animate-spin" /> {uploading} {en ? "uploading" : "张上传中"}
+                <Loader2 size={16} className="animate-spin" /> {uploadBatch.done}/{uploadBatch.total}
               </>
             ) : (
               <>
@@ -205,6 +231,26 @@ export default function AlbumPage() {
           </div>
         </div>
 
+      {uploadBatch && (
+        <GlassCard variant="strong" className="p-3.5 space-y-2">
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 size={13} className="animate-spin text-rose-400" />
+              {en ? `Uploading photos (${uploadBatch.done}/${uploadBatch.total})…` : `正在批量上传照片（${uploadBatch.done} / ${uploadBatch.total}）…`}
+            </span>
+            <span className="tabular-nums opacity-70">
+              {Math.round((uploadBatch.done / Math.max(1, uploadBatch.total)) * 100)}%
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/40 dark:bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-rose-400 via-pink-400 to-purple-400 transition-all duration-300"
+              style={{ width: `${Math.round((uploadBatch.done / Math.max(1, uploadBatch.total)) * 100)}%` }}
+            />
+          </div>
+        </GlassCard>
+      )}
+
       {failed ? <button className="btn-glass text-sm" onClick={() => setRetry(n => n + 1)}>{en ? "Retry" : "加载失败，点击重试"}</button>
         : pending && !filteredPhotos.length ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3" aria-busy="true">
@@ -229,6 +275,8 @@ export default function AlbumPage() {
       </button>}
       <ModalPresence>
         {preview && <Lightbox key={preview.id} photo={preview}
+          previousUrl={currentIndex > 0 ? filteredPhotos[currentIndex - 1]?.url : undefined}
+          nextUrl={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1 ? filteredPhotos[currentIndex + 1]?.url : undefined}
           previous={currentIndex > 0 ? () => setPreview(filteredPhotos[currentIndex - 1]) : undefined}
           next={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1 ? () => setPreview(filteredPhotos[currentIndex + 1]) : undefined}
           onClose={() => setPreview(null)} onDelete={() => remove(preview.id)} />}
@@ -411,10 +459,16 @@ function TimelineView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
 function Lightbox({
   photo,
   onClose,
-  onDelete, previous, next,
+  onDelete,
+  previous,
+  next,
+  previousUrl,
+  nextUrl,
 }: {
   previous?: () => void;
   next?: () => void;
+  previousUrl?: string;
+  nextUrl?: string;
   photo: Photo;
   onClose: () => void;
   onDelete: () => Promise<void>;
@@ -425,6 +479,15 @@ function Lightbox({
   const [location, setLocation] = useState(photo.location || "");
   const [album, setAlbum] = useState(photo.album || "");
   const en = locale === "en";
+
+  // 预加载上一张与下一张原图，灯箱左右切换零等待
+  useEffect(() => {
+    for (const url of [previousUrl, nextUrl]) {
+      if (!url) continue;
+      const img = new window.Image();
+      img.src = url;
+    }
+  }, [previousUrl, nextUrl]);
   const [likeState, setLikeState] = useState<{ count: number; likedByMe: boolean; likedByPartner: boolean }>({
     count: 0,
     likedByMe: false,
@@ -503,6 +566,15 @@ function Lightbox({
             <button disabled={!next || saving} aria-label={t("common.nextPhoto")} onClick={() => move(next)} className="p-2 rounded-full hover:bg-white/40 disabled:opacity-30"><ChevronRight size={18} /></button>
           </>}
           <div className="flex-1" />
+          <a
+            href={photo.url}
+            download
+            aria-label={t("album.download")}
+            title={t("album.download")}
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
+          >
+            <Download size={18} />
+          </a>
           <button aria-label={t("common.close")} disabled={saving}
             onClick={() => move(onClose)}
             className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"

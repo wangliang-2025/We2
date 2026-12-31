@@ -22,7 +22,8 @@ function WeatherIcon({ c }: { c: Weather["condition"] }) {
 }
 
 export function WeatherWidget() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
   const [data, setData] = useState<Weather[] | null>(null);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export function WeatherWidget() {
       controller?.abort();
       controller = new AbortController();
       const { signal } = controller;
-      const unavailable = cities.map(city => ({ city, desc: "暂时无法获取" }));
+      const unavailable = cities.map(city => ({ city, desc: en ? "Unavailable" : "暂时无法获取" }));
       try {
         const res = await fetch("/api/weather", { signal });
         const json = await res.json();
@@ -53,9 +54,9 @@ export function WeatherWidget() {
     fetchWeather();
     window.addEventListener("ld:storage", fetchWeather);
     return () => { controller?.abort(); window.removeEventListener("ld:storage", fetchWeather); };
-  }, []);
+  }, [en]);
 
-  if (!data) return <GlassCard className="h-32 animate-pulse" />;
+  if (!data) return <div className="h-32 rounded-3xl glass-skeleton" aria-busy="true" />;
 
   return (
     <GlassCard variant="strong" className="p-5">

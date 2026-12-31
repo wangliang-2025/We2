@@ -10,7 +10,8 @@ import Link from "next/link";
 import { nextOccurrence, daysBetween } from "@/lib/calendar";
 
 export function AnniversaryCountdown() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
   const [items, setItems] = useState<Anniversary[]>([]);
   const [profileStart, setProfileStart] = useState<string>("");
 
@@ -58,12 +59,20 @@ export function AnniversaryCountdown() {
       </div>
       {next ? (
         <Link href="/anniversary" className="block group">
-          <div className="flex items-baseline gap-3 mb-1">
-            <span className="text-4xl sm:text-5xl font-bold text-gradient-warm tabular-nums">
-              {daysBetween(next.nextDate)}
-            </span>
-            <span className="text-sm opacity-70">{t("home.daysShort")}</span>
-          </div>
+          {daysBetween(next.nextDate) === 0 ? (
+            <div className="mb-2">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-rose-400 via-pink-400 to-amber-400 text-white text-sm sm:text-base font-bold shadow-glow">
+                ✨ {en ? "It's today! 🎉" : "就是今天！🎉"}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-baseline gap-3 mb-1">
+              <span className="text-4xl sm:text-5xl font-bold text-gradient-warm tabular-nums">
+                {daysBetween(next.nextDate)}
+              </span>
+              <span className="text-sm opacity-70">{t("home.daysShort")}</span>
+            </div>
+          )}
           <div className="flex items-center gap-2 text-sm opacity-80 group-hover:opacity-100 transition-opacity">
             <span className="text-lg">{next.emoji || "🎂"}</span>
             <span className="font-medium">{next.name}</span>

@@ -22,7 +22,7 @@ import {
 } from "@/lib/offline-store";
 import { processSingleOutboxItem } from "@/lib/outbox";
 import { formatDate, cn } from "@/lib/utils";
-import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon, RotateCcw, Copy, AlertCircle, Reply, Bookmark, Trash2, ArrowLeft } from "lucide-react";
+import { MessagesSquare, Send, Anchor, Heart, Sparkles, X, ChevronDown, Image as ImageIcon, RotateCcw, Copy, AlertCircle, Reply, Bookmark, Trash2, ArrowLeft, Download } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { EmojiPicker } from "@/components/emoji-picker";
@@ -64,8 +64,10 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [renderLimit, setRenderLimit] = useState(150);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const imgRef = useRef<HTMLInputElement>(null);
   const [replyTarget, setReplyTarget] = useState<Message | null>(null);
   const [showFavorites, setShowFavorites] = useState(false);
@@ -171,9 +173,12 @@ export default function ChatPage() {
     }
   };
 
-  const sendImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const sendImageFile = async (file: File) => {
     if (!file || uploading) return;
+    if (!file.type.startsWith("image/")) {
+      toast("error", en ? "Only image files are supported" : "仅支持发送图片文件");
+      return;
+    }
     setUploading(true);
     stickToBottom.current = true;
     const clientMessageId = createClientMessageId();
@@ -182,12 +187,36 @@ export default function ChatPage() {
       text: "[图片]",
       type: "text",
       imageBlob: file,
-      imageName: file.name,
+      imageName: file.name || `image-${Date.now()}.png`,
       imageSize: file.size,
     });
     setUploading(false);
+  };
+
+  const sendImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) await sendImageFile(file);
     if (imgRef.current) imgRef.current.value = "";
   };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imgItem = items.find((item) => item.type.startsWith("image/"));
+    if (!imgItem) return;
+    const file = imgItem.getAsFile();
+    if (file) {
+      e.preventDefault();
+      void sendImageFile(file);
+    }
+  };
+
+  // 自动调整多行输入框高度（最高 120px）
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }, [text]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -365,7 +394,36 @@ export default function ChatPage() {
         }
       />
 
-      <GlassCard variant="strong" className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+      <GlassCard
+        variant="strong"
+        onDragOver={(e) => {
+          if (Array.from(e.dataTransfer.types).includes("Files")) {
+            e.preventDefault();
+            setDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith("image/"));
+          if (file) void sendImageFile(file);
+        }}
+        className={cn(
+          "flex-1 min-h-0 flex flex-col overflow-hidden relative transition-shadow",
+          dragOver && "ring-2 ring-rose-400 shadow-glow"
+        )}
+      >
+        {dragOver && (
+          <div className="absolute inset-0 z-30 bg-rose-50/75 dark:bg-rose-950/70 backdrop-blur-sm grid place-items-center pointer-events-none">
+            <div className="glass-strong glass-highlight rounded-3xl px-6 py-4 flex items-center gap-2 text-sm font-semibold text-rose-500">
+              <ImageIcon size={18} />
+              {en ? "Drop image to send" : "松手即可发送图片"}
+            </div>
+          </div>
+        )}
         {locateWindow && (
           <div className="px-3 py-2 bg-rose-400/15 border-b border-rose-300/30 flex items-center justify-between text-xs">
             <span>{en ? "Viewing quoted message context" : "正在定位引用消息上下文"}</span>
@@ -437,6 +495,7 @@ export default function ChatPage() {
                 onCopy={() => { setActiveActionId(null); void copyMessage(m); }}
                 onDelete={() => { setActiveActionId(null); void deleteMessage(m); }}
                 onLocateQuote={id => { setActiveActionId(null); void locateMessage(id); }}
+                onPreviewImage={src => setPreviewImage(src)}
               />
             );
           })}
@@ -485,7 +544,7 @@ export default function ChatPage() {
               </button>
             ))}
           </div>
-          <div className="relative flex gap-2">
+          <div className="relative flex items-end gap-2">
             <input
               ref={imgRef}
               type="file"
@@ -495,8 +554,8 @@ export default function ChatPage() {
             />
             <button
               disabled={uploading} onClick={() => imgRef.current?.click()}
-              className="btn-glass px-3 flex items-center"
-              title="发送图片"
+              className="btn-glass px-3 h-11 flex items-center shrink-0"
+              title={en ? "Send image (or paste / drop)" : "发送图片（支持直接粘贴或拖拽）"}
             >
               <ImageIcon size={16} />
             </button>
@@ -510,17 +569,26 @@ export default function ChatPage() {
                 field?.setSelectionRange(start + emoji.length, start + emoji.length);
               });
             }} />
-            <input ref={inputRef} maxLength={10000}
+            <textarea
+              ref={inputRef}
+              rows={1}
+              maxLength={10000}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && send()}
+              onPaste={handlePaste}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
               placeholder={t("chat.placeholder")}
-              className="input-glass min-w-0 flex-1"
+              className="input-glass min-w-0 flex-1 resize-none py-2.5 leading-snug max-h-[120px] overflow-y-auto"
             />
             <button
               onClick={() => void send()}
               disabled={sending || !text.trim()}
-              className="btn-macaron px-4 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-macaron px-4 h-11 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send size={16} />
             </button>
@@ -557,6 +625,7 @@ export default function ChatPage() {
         )}
         {showBottle && <BottleModal key="compose" onClose={() => setShowBottle(false)} onPicked={setPickedBottle} />}
         {pickedBottle && <PickedBottleModal key="picked" bottle={pickedBottle} onClose={() => setPickedBottle(null)} />}
+        {previewImage && <ChatImageLightbox key={previewImage} src={previewImage} en={en} onClose={() => setPreviewImage(null)} />}
       </ModalPresence>
     </div>
   );
@@ -576,6 +645,7 @@ function MessageBubble({
   onCopy,
   onDelete,
   onLocateQuote,
+  onPreviewImage,
 }: {
   m: Message;
   groupedPrev?: boolean;
@@ -590,6 +660,7 @@ function MessageBubble({
   onCopy: () => void;
   onDelete: () => void;
   onLocateQuote: (id: string) => void;
+  onPreviewImage: (src: string) => void;
 }) {
   const mine = m.authorId === store.myId();
   const image = messageImage(m.text);
@@ -669,10 +740,14 @@ function MessageBubble({
             )
           )}
           {image ? (
-            <a href={image} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); onPreviewImage(image); }}
+              className="block rounded-xl overflow-hidden focus:outline-none"
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image} alt="聊天图片" className="w-52 max-w-full h-44 object-contain rounded-xl" />
-            </a>
+              <img src={image} alt={en ? "Chat image" : "聊天图片"} className="w-52 max-w-full h-44 object-contain rounded-xl hover:scale-[1.02] transition-transform" />
+            </button>
           ) : <div className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</div>}
           {showMeta && (
             <div className={cn("text-[9px] mt-1 opacity-65 flex items-center gap-1.5 tabular-nums", mine && !isInteraction && "text-white/80 justify-end")}>
@@ -711,6 +786,55 @@ function MessageBubble({
         </div>
       )}
     </motion.div>
+  );
+}
+
+function ChatImageLightbox({ src, en, onClose }: { src: string; en: boolean; onClose: () => void }) {
+  const [zoomed, setZoomed] = useState(false);
+  return (
+    <ModalLayer
+      onClose={onClose}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+    >
+      <motion.div
+        initial={{ scale: 0.92, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.92, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-strong glass-highlight rounded-3xl p-3 sm:p-4 max-w-4xl w-full flex flex-col gap-3"
+      >
+        <div className="flex items-center justify-end gap-1.5">
+          <a
+            href={src}
+            download
+            className="btn-glass text-xs py-1.5 px-3 inline-flex items-center gap-1"
+          >
+            <Download size={13} /> {en ? "Download" : "下载"}
+          </a>
+          <button
+            type="button"
+            data-initial-focus=""
+            aria-label={en ? "Close" : "关闭"}
+            onClick={onClose}
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <div className="overflow-auto max-h-[78vh] grid place-items-center rounded-2xl">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={src}
+            alt={en ? "Chat image preview" : "聊天图片预览"}
+            onClick={() => setZoomed((z) => !z)}
+            className={cn(
+              "rounded-2xl transition-transform duration-300 cursor-zoom-in",
+              zoomed ? "max-h-none w-auto scale-125 cursor-zoom-out" : "max-h-[74vh] max-w-full object-contain"
+            )}
+          />
+        </div>
+      </motion.div>
+    </ModalLayer>
   );
 }
 
