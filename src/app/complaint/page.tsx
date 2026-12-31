@@ -396,7 +396,7 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
                     "flex flex-col items-center gap-1 py-2.5 rounded-xl transition-all",
                     category === c.id
                       ? `bg-gradient-to-br ${c.bg} shadow-md scale-105 ring-2 ring-white`
-                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                   )}
                 >
                   <span className="text-xl">{c.emoji}</span>

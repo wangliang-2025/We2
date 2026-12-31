@@ -295,7 +295,7 @@ export function EventModal({
                 "rounded-2xl py-2 px-1 text-xs flex flex-col items-center gap-0.5 transition-all",
                 kind === k.id
                   ? "bg-gradient-to-br from-rose-400 to-pink-400 text-white shadow-md"
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
               )}
             >
               <span className="text-base">{k.emoji}</span>
@@ -461,7 +461,7 @@ export function EventModal({
                   "px-2.5 py-1 rounded-full text-[11px] transition-all",
                   offsets.includes(p.value)
                     ? "bg-rose-400/90 text-white"
-                    : "glass-light hover:bg-white/60"
+                    : "glass-light hover:bg-white/60 dark:hover:bg-white/20"
                 )}
               >
                 {en ? p.en : p.zh}

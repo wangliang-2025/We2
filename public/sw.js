@@ -1,7 +1,7 @@
 // V1.5.0 严格静态允许列表 Service Worker
 // 仅缓存版本化静态资源、品牌图标与无账号信息的 /offline 页面。
 // 严禁缓存 API、媒体上传、登录/认证、实时连接与任何个性化 HTML。
-const CACHE_NAME = "we2-static-v1.5.0";
+const CACHE_NAME = "we2-static-v2.0.0";
 const PRECACHE_URLS = [
   "/offline",
   "/manifest.json",
@@ -49,7 +49,8 @@ function isStaticAsset(pathname) {
     pathname === "/manifest.json" ||
     pathname === "/icon-192.png" ||
     pathname === "/icon-512.png" ||
-    pathname === "/apple-touch-icon.png"
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/maplibre-gl-worker.js"
   );
 }
 

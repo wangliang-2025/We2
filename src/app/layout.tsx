@@ -40,7 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("ld_theme");if(!t)t="auto";var d="light";if(t==="dark")d="dark";else if(t==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches)d="dark";document.documentElement.dataset.theme=d}catch(e){}})()`,
+            __html: `(function(){try{var t=localStorage.getItem("ld_theme");if(!t)t="auto";var d="light";if(t==="dark")d="dark";else if(t==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches)d="dark";document.documentElement.dataset.theme=d;var p=localStorage.getItem("ld_palette");if(p==="sakura"||p==="mint"||p==="lavender"||p==="caramel")document.documentElement.dataset.palette=p}catch(e){}})()`,
           }}
         />
       </head>

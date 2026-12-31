@@ -418,7 +418,7 @@ function MoodPicker({
                 "aspect-square rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all relative overflow-hidden",
                 selected
                   ? `bg-gradient-to-br ${moodGradients[i]} text-white shadow-glow scale-105`
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
               )}
             >
               <span className="text-2xl">{e}</span>

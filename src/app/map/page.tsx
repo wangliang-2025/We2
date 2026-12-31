@@ -483,7 +483,7 @@ function NewPlaceModal({
                 "py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-all",
                 type === "visited"
                   ? "bg-gradient-to-r from-emerald-400 to-mint-400 text-white shadow-md"
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
               )}
             >
               <MapPin size={14} /> {t("map.visited")}
@@ -495,7 +495,7 @@ function NewPlaceModal({
                 "py-2.5 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 transition-all",
                 type === "wishlist"
                   ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-md"
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
               )}
             >
               <Heart size={14} /> {t("map.wishlist")}
@@ -526,7 +526,7 @@ function NewPlaceModal({
                   "w-9 h-9 rounded-xl text-lg transition-all",
                   emoji === e
                     ? "bg-gradient-to-br from-rose-200 to-pink-300 scale-110 shadow-md"
-                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                 )}
               >
                 {e}

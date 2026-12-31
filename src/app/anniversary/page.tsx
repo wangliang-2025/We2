@@ -375,7 +375,7 @@ function NewAnniversaryModal({ initial, onClose }: { initial: Partial<Anniversar
                   "w-10 h-10 rounded-2xl text-xl transition-all",
                   emoji === e
                     ? "bg-gradient-to-br from-rose-200 to-pink-300 scale-110 shadow-md"
-                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                 )}
               >
                 {e}

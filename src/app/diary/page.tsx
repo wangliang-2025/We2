@@ -805,7 +805,7 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
                     "flex-1 py-2 text-2xl rounded-2xl transition-all",
                     mood === i + 1
                       ? "bg-gradient-to-br from-rose-200 to-pink-300 dark:from-rose-700 dark:to-pink-700 scale-110 shadow-glow"
-                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 opacity-70"
+                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20 opacity-70"
                   )}
                 >
                   {e}
@@ -828,7 +828,7 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
                   "px-3 py-2 rounded-xl text-xs font-medium flex flex-col items-center gap-1 transition-all",
                   privacy === p
                     ? "bg-gradient-to-br from-rose-300 to-purple-300 text-white shadow-md"
-                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                 )}
               >
                 {p === "public" ? <Globe size={14} /> : p === "private" ? <Lock size={14} /> : <Hourglass size={14} />}

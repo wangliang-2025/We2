@@ -244,7 +244,7 @@ export default function SettingsPage() {
                 "py-3 rounded-xl text-sm font-medium transition-all",
                 locale === l
                   ? "bg-gradient-to-r from-emerald-400 to-mint-400 text-white shadow-md"
-                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                  : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
               )}
             >
               {l === "zh" ? "中文" : "English"}
@@ -310,13 +310,13 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={() => setShowPasswordChange(true)}
-            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full"
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20 transition-colors font-medium w-full"
           >
             <Shield size={14} /> {en ? "Change password" : "修改密码"}
           </button>
           <button
             onClick={() => setShowRecovery(true)}
-            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full"
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20 transition-colors font-medium w-full"
           >
             <KeyRound size={14} /> {en ? "Generate recovery code" : "生成个人恢复码"}
           </button>
@@ -326,13 +326,13 @@ export default function SettingsPage() {
               try { toast("success", (await api.logoutAll()).message); }
               catch (e) { toast("error", e instanceof Error ? e.message : (en ? "Sign out failed" : "退出失败")); }
             }}
-            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full"
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20 transition-colors font-medium w-full"
           >
             <LogOut size={14} /> {en ? "Sign out other devices" : "退出其他设备"}
           </button>
           <button
             onClick={() => setShowDeleteAccount(true)}
-            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 transition-colors font-medium w-full text-rose-500"
+            className="text-sm flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20 transition-colors font-medium w-full text-rose-500"
           >
             <Trash2 size={14} /> {en ? "Delete account" : "删除账号"}
           </button>

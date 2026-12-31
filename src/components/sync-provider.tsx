@@ -123,6 +123,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
               window.dispatchEvent(new CustomEvent("ld:draw", { detail: event.payload }));
               return;
             }
+            if (event.type === "typing") {
+              window.dispatchEvent(
+                new CustomEvent("ld:typing", {
+                  detail: { actorId: event.actorId, name: event.payload?.name },
+                })
+              );
+              return;
+            }
 
             if (event.type === "status" && event.payload?.online !== undefined) {
               store.setPartnerOnline(event.payload.online);

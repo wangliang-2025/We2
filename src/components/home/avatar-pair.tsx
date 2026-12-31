@@ -276,7 +276,7 @@ function StatusEditor({
                       "flex flex-col items-center gap-0.5 p-2 rounded-2xl transition-all text-center",
                       statusId === s.id
                         ? `bg-gradient-to-br ${s.bgGradient} shadow-glow scale-105 ring-2 ring-white`
-                        : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                        : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                     )}
                   >
                     <span className="text-2xl">{s.emoji}</span>
@@ -311,7 +311,7 @@ function StatusEditor({
                     "aspect-square rounded-2xl text-3xl grid place-items-center transition-all",
                     avatar === a
                       ? "bg-gradient-to-br from-rose-200 to-pink-300 dark:from-rose-700 dark:to-pink-700 scale-110 shadow-glow ring-2 ring-rose-400"
-                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                   )}
                 >
                   {a}

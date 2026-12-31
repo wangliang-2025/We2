@@ -136,8 +136,9 @@ export function searchPresetPlaces(query: string, limit = 6): GeoSuggestion[] {
     if (name === q) score = 100;
     else if (name.startsWith(q)) score = 85;
     else if (name.includes(q)) score = 70;
+    else if (q.includes(name) && name.length >= 2) score = 68;
     else if (kws.some((k) => k === q)) score = 75;
-    else if (kws.some((k) => k.includes(q) || q.includes(k))) score = 60;
+    else if (kws.some((k) => k.includes(q) || (k.length >= 2 && q.includes(k)))) score = 60;
     else if (sub.includes(q)) score = 45;
     if (score > 0) {
       scored.push({

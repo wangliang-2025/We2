@@ -57,7 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CelebrationCanvas />
       <SideNav onSearch={() => setSearchOpen(true)} />
       <main className="lg:pl-64 min-h-dvh">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-28 lg:pb-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-28 lg:pb-10">
           {/* Compact clean mobile/tablet top bar (replaces cramped horizontal pill strip) */}
           <div className="flex items-center justify-between gap-2 mb-4 lg:hidden">
             <Link

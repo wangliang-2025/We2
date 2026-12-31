@@ -83,6 +83,31 @@ export default function ChatPage() {
   const returnScrollRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const [activeActionId, setActiveActionId] = useState<string | null>(null);
+  const [partnerTyping, setPartnerTyping] = useState<string | null>(null);
+  const typingClearRef = useRef<ReturnType<typeof setTimeout>>();
+  const lastTypingSentRef = useRef(0);
+
+  useEffect(() => {
+    const onTyping = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ actorId?: string; name?: string }>).detail;
+      if (!detail || (detail.actorId && detail.actorId === store.myId())) return;
+      setPartnerTyping(detail.name || (en ? "Partner" : "TA"));
+      if (typingClearRef.current) clearTimeout(typingClearRef.current);
+      typingClearRef.current = setTimeout(() => setPartnerTyping(null), 4500);
+    };
+    window.addEventListener("ld:typing", onTyping);
+    return () => {
+      window.removeEventListener("ld:typing", onTyping);
+      if (typingClearRef.current) clearTimeout(typingClearRef.current);
+    };
+  }, [en]);
+
+  const notifyTyping = () => {
+    const now = Date.now();
+    if (now - lastTypingSentRef.current < 2500) return;
+    lastTypingSentRef.current = now;
+    void fetch("/api/messages/typing", { method: "POST" }).catch(() => {});
+  };
 
   const loadOutbox = useCallback(async () => {
     const uid = store.myId(), cid = store.coupleId();
@@ -635,6 +660,18 @@ export default function ChatPage() {
               </button>
             ))}
           </div>
+          {partnerTyping && (
+            <div className="px-2 pb-1.5 flex items-center gap-2 text-xs text-rose-500 dark:text-rose-300 font-medium">
+              <span className="inline-flex items-center gap-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce" style={{ animationDelay: "0ms" }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-pink-400 animate-bounce" style={{ animationDelay: "120ms" }} />
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-bounce" style={{ animationDelay: "240ms" }} />
+              </span>
+              <span>
+                {en ? `${partnerTyping} is typing…` : `${partnerTyping} 正在输入…`}
+              </span>
+            </div>
+          )}
           {recording ? (
             <div className="flex items-center gap-2 glass-light rounded-2xl px-3.5 py-2.5 border border-rose-400/40">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
@@ -696,7 +733,11 @@ export default function ChatPage() {
                 rows={1}
                 maxLength={10000}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setText(val);
+                  if (val.trim()) notifyTyping();
+                }}
                 onPaste={handlePaste}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

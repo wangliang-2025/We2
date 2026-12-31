@@ -12,6 +12,7 @@ export type RealtimeEvent = {
     | "diary"         // 新日记
     | "photo"         // 新照片
     | "status"        // 对方改了头像/心情/上下线
+    | "typing"        // 对方正在输入（纯内存广播，不入库）
     | "draw"          // 涂鸦板同步
     | "ping";         // SSE 保活
   actorId?: string;
