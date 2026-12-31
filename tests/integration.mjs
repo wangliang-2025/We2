@@ -10,6 +10,7 @@ import { checkV142 } from "./fixtures/v142.mjs";
 import { checkV150 } from "./fixtures/v150.mjs";
 import { checkV151 } from "./fixtures/v151.mjs";
 import { checkV161 } from "./fixtures/v161.mjs";
+import { checkV170 } from "./fixtures/v170.mjs";
 import { createProviders, checkIntegrations } from "./fixtures/providers.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -342,6 +343,7 @@ test("生产构建 + 临时 SQLite 双人回归", async t => {
   await checkV150(t, { client, url });
   await checkV151(t, { client, url });
   await checkV161(t, { client });
+  await checkV170(t, { client, url });
 
   await t.test("找回密码、旧登录失效与账号注销", async () => {
     const { code } = await a.call("auth/recovery-code", { password });
