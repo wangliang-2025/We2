@@ -1096,7 +1096,7 @@ function FavoritesModal({
             <Bookmark size={16} className="text-amber-500" />
             {en ? "My private favorites" : "我的私密收藏"}
           </h2>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-white/40"><X size={18} /></button>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10"><X size={18} /></button>
         </div>
         <div className="flex gap-1.5 text-xs">
           {(["all", "message", "question"] as const).map(t => (
@@ -1247,7 +1247,7 @@ function BottleModal({ onClose, onPicked }: { onClose: () => void; onPicked: (b:
             <Anchor className="text-sky-500" size={20} />
             <h2 className="font-bold text-lg">{t("chat.bottle")}</h2>
           </div>
-          <button disabled={picking} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={picking} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>

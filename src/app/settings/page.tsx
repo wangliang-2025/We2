@@ -20,6 +20,7 @@ import { AutosaveField } from "@/components/ui/autosave-field";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useTheme, THEME_PALETTES } from "@/components/theme-provider";
 import { useToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Profile } from "@/lib/storage";
@@ -38,6 +39,7 @@ import { motion, AnimatePresence } from "framer-motion";
 export default function SettingsPage() {
   const router = useRouter();
   const { t, locale, setLocale } = useI18n();
+  const { palette, setPalette } = useTheme();
   const { toast } = useToast();
   const askConfirm = useConfirm();
   const en = locale === "en";
@@ -174,25 +176,61 @@ export default function SettingsPage() {
       </Section>
 
       <Section icon={<Palette className="text-purple-500" />} title={t("settings.theme")}>
-        <div className="grid grid-cols-3 gap-2">
-          {(["light", "dark", "auto"] as const).map((th) => {
-            const Icon = th === "light" ? Sun : th === "dark" ? Moon : Monitor;
-            return (
-              <button
-                key={th}
-                onClick={() => update({ theme: th })}
-                className={cn(
-                  "py-3 rounded-xl flex flex-col items-center gap-1.5 text-xs font-medium transition-all",
-                  profile.theme === th
-                    ? "bg-gradient-to-br from-purple-300 to-pink-300 text-white shadow-md scale-105"
-                    : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
-                )}
-              >
-                <Icon size={18} />
-                {t(`settings.${th}`)}
-              </button>
-            );
-          })}
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {(["light", "dark", "auto"] as const).map((th) => {
+              const Icon = th === "light" ? Sun : th === "dark" ? Moon : Monitor;
+              return (
+                <button
+                  key={th}
+                  onClick={() => update({ theme: th })}
+                  className={cn(
+                    "py-3 rounded-xl flex flex-col items-center gap-1.5 text-xs font-medium transition-all",
+                    profile.theme === th
+                      ? "bg-gradient-to-br from-purple-400 to-pink-400 text-white shadow-md scale-[1.02]"
+                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
+                  )}
+                >
+                  <Icon size={18} />
+                  {t(`settings.${th}`)}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-white/30 dark:border-white/10">
+            <div className="text-xs font-medium opacity-70 mb-2">
+              {en ? "Color Atmosphere" : "小屋氛围皮肤"}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {THEME_PALETTES.map((p) => {
+                const active = palette === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPalette(p.id)}
+                    className={cn(
+                      "p-2.5 rounded-2xl text-left transition-all flex items-center gap-2.5 relative",
+                      active
+                        ? "glass-strong ring-2 ring-rose-400/70 shadow-md"
+                        : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
+                    )}
+                  >
+                    <span
+                      className="w-7 h-7 rounded-full shrink-0 shadow-sm ring-2 ring-white/80 dark:ring-white/20 grid place-items-center text-xs"
+                      style={{
+                        background: `linear-gradient(135deg, ${p.swatch[0]}, ${p.swatch[1]})`,
+                      }}
+                    >
+                      {active ? <Check size={13} className="text-white" strokeWidth={3} /> : p.emoji}
+                    </span>
+                    <span className="text-xs font-medium truncate">{en ? p.en : p.zh}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </Section>
 
@@ -714,7 +752,7 @@ function PasswordChangeModal({ onClose }: { onClose: () => void }) {
       <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="glass-strong glass-highlight rounded-3xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-lg">{en ? "Change password" : "修改密码"}</h2>
-          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40"><X size={20} /></button>
+          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"><X size={20} /></button>
         </div>
         {done ? (
           <div className="text-center py-4">
@@ -795,7 +833,7 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
       <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="glass-strong glass-highlight rounded-3xl p-6 max-w-md w-full" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-lg text-rose-500">{en ? "Delete account" : "删除账号"}</h2>
-          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40"><X size={20} /></button>
+          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"><X size={20} /></button>
         </div>
         <p className="text-sm opacity-70 mb-4">{en ? "This permanently removes your account and authored content, including archived posts. Owners must unpair first. Type DELETE to confirm." : <>此操作不可撤销。{store.myRole() === "you" ? "请先解除双人绑定。注销将删除个人小屋与本人发布的归档内容。" : "你发布的照片、日记、消息、漂流瓶、吐槽和个人心情将被删除。共同记录保留，邀请码将更新，暗号会清空。"}请输入 DELETE 确认：</>}</p>
         <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" className="input-glass mb-3" />

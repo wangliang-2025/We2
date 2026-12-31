@@ -272,7 +272,7 @@ export function HomeBoard() {
                     aria-label={en ? "Move up" : "上移"}
                     disabled={idx === 0}
                     onClick={() => move(idx, -1)}
-                    className="p-1 rounded-lg hover:bg-white/40 disabled:opacity-30"
+                    className="p-1 rounded-lg hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"
                   >
                     <ArrowUp size={13} />
                   </button>
@@ -281,7 +281,7 @@ export function HomeBoard() {
                     aria-label={en ? "Move down" : "下移"}
                     disabled={idx === draftOrder.length - 1}
                     onClick={() => move(idx, 1)}
-                    className="p-1 rounded-lg hover:bg-white/40 disabled:opacity-30"
+                    className="p-1 rounded-lg hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"
                   >
                     <ArrowDown size={13} />
                   </button>

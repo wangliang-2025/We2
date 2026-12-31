@@ -210,14 +210,14 @@ export default function MoodPage() {
 
       <GlassCard variant="strong" className="p-5">
         <div className="flex items-center justify-between mb-4">
-          <button aria-label={t("mood.previous")} onClick={() => changeMonth(-1)} className="p-2 rounded-full hover:bg-white/40">
+          <button aria-label={t("mood.previous")} onClick={() => changeMonth(-1)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <ChevronLeft size={18} />
           </button>
           <button className="font-bold text-lg" onClick={() => chooseDate(new Date())} title={t("mood.today")}>
             {year} · {String(month + 1).padStart(2, "0")}
             {selected !== formatDate(today) && <span className="btn-glass text-xs ml-2">{t("mood.today")}</span>}
           </button>
-          <button aria-label={t("mood.next")} onClick={() => changeMonth(1)} className="p-2 rounded-full hover:bg-white/40">
+          <button aria-label={t("mood.next")} onClick={() => changeMonth(1)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <ChevronRight size={18} />
           </button>
         </div>

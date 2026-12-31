@@ -139,7 +139,7 @@ export function DailyQuestionCard() {
               type="button"
               aria-label={en ? "Bookmark" : "收藏"}
               onClick={() => void toggleBookmark(current)}
-              className={"p-1.5 rounded-full hover:bg-white/40 " + (current.bookmarked ? "text-amber-500" : "opacity-60")}
+              className={"p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 " + (current.bookmarked ? "text-amber-500" : "opacity-60")}
             >
               <Bookmark size={14} fill={current.bookmarked ? "currentColor" : "none"} />
             </button>
@@ -148,7 +148,7 @@ export function DailyQuestionCard() {
             type="button"
             aria-label={en ? "Add custom question" : "自定义问题"}
             onClick={() => setShowCustom(true)}
-            className="p-1.5 rounded-full hover:bg-white/40 opacity-65 hover:opacity-100"
+            className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-65 hover:opacity-100"
           >
             <Plus size={14} />
           </button>
@@ -156,7 +156,7 @@ export function DailyQuestionCard() {
             type="button"
             aria-label={en ? "History" : "问答历史"}
             onClick={() => setShowHistory(true)}
-            className="p-1.5 rounded-full hover:bg-white/40 opacity-65 hover:opacity-100"
+            className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-65 hover:opacity-100"
           >
             <History size={14} />
           </button>

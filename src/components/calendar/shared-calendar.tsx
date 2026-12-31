@@ -149,7 +149,7 @@ export function SharedCalendar({ initialDate }: { initialDate?: string }) {
           <button
             aria-label={en ? "Previous month" : "上一月"}
             onClick={() => setMonth(m => shiftMonth(m, -1))}
-            className="p-2 rounded-full hover:bg-white/40"
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <ChevronLeft size={18} />
           </button>
@@ -170,7 +170,7 @@ export function SharedCalendar({ initialDate }: { initialDate?: string }) {
           <button
             aria-label={en ? "Next month" : "下一月"}
             onClick={() => setMonth(m => shiftMonth(m, 1))}
-            className="p-2 rounded-full hover:bg-white/40"
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <ChevronRight size={18} />
           </button>

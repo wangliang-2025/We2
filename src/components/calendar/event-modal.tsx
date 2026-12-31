@@ -264,7 +264,7 @@ export function EventModal({
           <h2 className="font-bold text-lg">
             {initial ? (en ? "Edit shared event" : "编辑共同日程") : en ? "New shared event" : "新建共同日程"}
           </h2>
-          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40" aria-label={en ? "Close" : "关闭"}>
+          <button disabled={busy} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10" aria-label={en ? "Close" : "关闭"}>
             <X size={20} />
           </button>
         </div>

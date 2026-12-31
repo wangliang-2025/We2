@@ -233,7 +233,7 @@ function StatusEditor({
             <span className="text-2xl">{avatar}</span>
             {who === "you" ? t("avatar.editMine") : t("avatar.editTheirs")}
           </h2>
-          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>
@@ -245,7 +245,7 @@ function StatusEditor({
               "px-4 py-1.5 rounded-xl text-xs font-medium transition-all",
               tab === "status"
                 ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md"
-                : "hover:bg-white/40"
+                : "hover:bg-white/40 dark:hover:bg-white/10"
             )}
           >
             {t("avatar.statusTab")}
@@ -256,7 +256,7 @@ function StatusEditor({
               "px-4 py-1.5 rounded-xl text-xs font-medium transition-all",
               tab === "avatar"
                 ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md"
-                : "hover:bg-white/40"
+                : "hover:bg-white/40 dark:hover:bg-white/10"
             )}
           >
             {t("avatar.avatarTab")}

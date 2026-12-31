@@ -105,19 +105,19 @@ export default function ComplaintPage() {
           icon={<Megaphone className="text-rose-500" size={18} />}
           label={t("complaint.statTotal")}
           value={items.length}
-          gradient="from-rose-100/60 to-pink-100/60"
+          gradient="from-rose-100/60 to-pink-100/60 dark:from-rose-900/30 dark:to-pink-900/30"
         />
         <StatCard
-          icon={<Hammer className="text-amber-600" size={18} />}
+          icon={<Hammer className="text-amber-600 dark:text-amber-400" size={18} />}
           label={t("complaint.statHammers")}
           value={totalHammers}
-          gradient="from-amber-100/60 to-orange-100/60"
+          gradient="from-amber-100/60 to-orange-100/60 dark:from-amber-900/30 dark:to-orange-900/30"
         />
         <StatCard
           icon={<HandHeart className="text-emerald-500" size={18} />}
           label={t("complaint.statResolved")}
           value={`${resolved}/${items.length || 0}`}
-          gradient="from-emerald-100/60 to-mint-100/60"
+          gradient="from-emerald-100/60 to-mint-100/60 dark:from-emerald-900/30 dark:to-mint-900/30"
         />
       </div>
 
@@ -130,7 +130,7 @@ export default function ComplaintPage() {
               "px-4 py-1.5 rounded-xl text-xs font-medium transition-all",
               tab === k
                 ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md"
-                : "hover:bg-white/40"
+                : "hover:bg-white/40 dark:hover:bg-white/10"
             )}
           >
             {t(`complaint.tab_${k}`)}
@@ -379,7 +379,7 @@ function NewComplaintModal({ onClose }: { onClose: () => void }) {
             <Megaphone className="text-rose-500" size={20} />
             {t("complaint.add")}
           </h2>
-          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>
@@ -478,7 +478,7 @@ function ApologyModal({ complaint, onClose }: { complaint: Complaint; onClose: (
             <HandHeart className="text-emerald-500" size={20} />
             {t("complaint.apologize")}
           </h2>
-          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40">
+          <button disabled={saving} onClick={onClose} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>

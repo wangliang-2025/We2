@@ -307,7 +307,7 @@ export default function ReviewPage() {
             type="button"
             aria-label={en ? "Previous period" : "上一期"}
             onClick={() => setPeriodKey(k => shiftPeriod(type, k, -1))}
-            className="p-2 rounded-full hover:bg-white/40"
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <ChevronLeft size={16} />
           </button>
@@ -316,7 +316,7 @@ export default function ReviewPage() {
             type="button"
             aria-label={en ? "Next period" : "下一期"}
             onClick={() => setPeriodKey(k => shiftPeriod(type, k, 1))}
-            className="p-2 rounded-full hover:bg-white/40"
+            className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <ChevronRight size={16} />
           </button>
@@ -543,15 +543,15 @@ export default function ReviewPage() {
                         type="button"
                         aria-label={en ? "Set cover" : "设为封面"}
                         onClick={() => setCoverId(p.id)}
-                        className={cn("p-1 rounded hover:bg-white/40", coverId === p.id && "text-amber-500")}
+                        className={cn("p-1 rounded hover:bg-white/40 dark:hover:bg-white/10", coverId === p.id && "text-amber-500")}
                       >
                         <Star size={12} fill={coverId === p.id ? "currentColor" : "none"} />
                       </button>
                       <div className="flex gap-0.5">
-                        <button type="button" disabled={idx === 0} onClick={() => moveAlbumPhoto(idx, -1)} className="p-1 rounded hover:bg-white/40 disabled:opacity-30">
+                        <button type="button" disabled={idx === 0} onClick={() => moveAlbumPhoto(idx, -1)} className="p-1 rounded hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30">
                           <ArrowLeft size={11} />
                         </button>
-                        <button type="button" disabled={idx === albumPhotos.length - 1} onClick={() => moveAlbumPhoto(idx, 1)} className="p-1 rounded hover:bg-white/40 disabled:opacity-30">
+                        <button type="button" disabled={idx === albumPhotos.length - 1} onClick={() => moveAlbumPhoto(idx, 1)} className="p-1 rounded hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30">
                           <ArrowRight size={11} />
                         </button>
                       </div>
@@ -588,7 +588,7 @@ export default function ReviewPage() {
                   <Eye size={16} className="text-rose-400" />
                   {en ? "Sanitized share preview" : "脱敏分享前预览"}
                 </h3>
-                <button type="button" onClick={() => setSharePreview(null)} className="p-1.5 rounded-full hover:bg-white/40"><X size={18} /></button>
+                <button type="button" onClick={() => setSharePreview(null)} className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10"><X size={18} /></button>
               </div>
               <p className="text-[11px] opacity-70 leading-relaxed">
                 {en

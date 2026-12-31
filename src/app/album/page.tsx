@@ -598,8 +598,8 @@ function Lightbox({
       >
         <div className="flex items-center gap-1 mb-2">
           {(previous || next) && <>
-            <button disabled={!previous || saving} aria-label={t("common.previousPhoto")} onClick={() => move(previous)} className="p-2 rounded-full hover:bg-white/40 disabled:opacity-30"><ChevronLeft size={18} /></button>
-            <button disabled={!next || saving} aria-label={t("common.nextPhoto")} onClick={() => move(next)} className="p-2 rounded-full hover:bg-white/40 disabled:opacity-30"><ChevronRight size={18} /></button>
+            <button disabled={!previous || saving} aria-label={t("common.previousPhoto")} onClick={() => move(previous)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"><ChevronLeft size={18} /></button>
+            <button disabled={!next || saving} aria-label={t("common.nextPhoto")} onClick={() => move(next)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"><ChevronRight size={18} /></button>
           </>}
           <div className="flex-1" />
           <a

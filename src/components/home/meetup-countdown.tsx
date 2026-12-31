@@ -117,7 +117,7 @@ export function MeetupCountdown() {
               <button
                 type="button"
                 onClick={() => setEditing(meetup)}
-                className="p-1.5 rounded-full hover:bg-white/40 opacity-70 hover:opacity-100"
+                className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-70 hover:opacity-100"
                 aria-label={en ? "Edit meetup" : "编辑见面"}
               >
                 <Pencil size={13} />

@@ -690,7 +690,7 @@ function NewDiaryModal({ initial, prefillContent, onClose }: { initial?: Diary; 
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-lg">{initial ? t("common.edit") : t("diary.new")}</h2>
-          <button aria-label={t("common.close")} disabled={saving} onClick={dismiss} className="p-2 rounded-full hover:bg-white/40">
+          <button aria-label={t("common.close")} disabled={saving} onClick={dismiss} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10">
             <X size={20} />
           </button>
         </div>
