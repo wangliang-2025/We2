@@ -102,4 +102,48 @@ export async function checkV171(t, { client, url }) {
     await a.call("auth/login", { email: "v171-a@example.com", password: hugePwd }, "POST", 401);
     await a.call("auth/change-password", { oldPassword: password, newPassword: hugePwd }, "POST", 400);
   });
+
+  await t.test("T180-1: 恋爱地图地名智能搜索鉴权与坐标创建/更新/清除", async () => {
+    // 未登录拒绝访问
+    const unauth = await fetch(url + "/api/places/search?q=%E5%A4%A7%E7%90%86");
+    assert.equal(unauth.status, 401);
+
+    // 登录后命中内置热门城市词典并返回有效坐标
+    const search = await a.call("places/search?q=%E5%A4%A7%E7%90%86");
+    assert.ok(Array.isArray(search.results) && search.results.length >= 1);
+    const dali = search.results.find(r => r.name.includes("大理"));
+    assert.ok(dali && Math.abs(dali.latitude - 25.6) < 0.5 && Math.abs(dali.longitude - 100.2) < 0.5);
+
+    // 创建时直接携带坐标
+    const created = await a.call("places", {
+      name: "大理洱海_V180",
+      type: "visited",
+      visitDate: "2026-05-20",
+      emoji: "🏔️",
+      latitude: dali.latitude,
+      longitude: dali.longitude,
+    });
+    assert.equal(created.latitude, dali.latitude);
+    assert.equal(created.longitude, dali.longitude);
+
+    // 同时修改文案和坐标，以及清除坐标
+    const updated = await a.call("places/" + created.id, {
+      name: "大理双廊_V180",
+      latitude: 25.91,
+      longitude: 100.19,
+    }, "PATCH");
+    assert.equal(updated.name, "大理双廊_V180");
+    assert.equal(updated.latitude, 25.91);
+
+    const cleared = await a.call("places/" + created.id, {
+      latitude: null,
+      longitude: null,
+    }, "PATCH");
+    assert.equal(cleared.latitude, null);
+    assert.equal(cleared.longitude, null);
+
+    // 非法坐标仍被 400 拦截
+    await a.call("places", { name: "非法坐标", type: "visited", latitude: 199, longitude: 100 }, "POST", 400);
+    await a.call("places/" + created.id, undefined, "DELETE");
+  });
 }
