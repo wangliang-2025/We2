@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
 import { useConfirm } from "@/components/confirm-provider";
-import { Brush, Eraser, RotateCcw, Download, Users, Undo2 } from "lucide-react";
+import { useToast } from "@/components/toast-provider";
+import { fireCelebration } from "@/components/celebration";
+import { Brush, Eraser, RotateCcw, Download, Users, Undo2, ImagePlus, Loader2 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { store } from "@/lib/storage";
 import type { DrawAction } from "@/lib/drawing";
@@ -37,7 +39,9 @@ export function DrawBoard() {
   const { t, locale } = useI18n();
   const en = locale === "en";
   const askConfirm = useConfirm();
+  const { toast } = useToast();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [savingAlbum, setSavingAlbum] = useState(false);
   const [color, setColor] = useState(colors[0]);
   const [size, setSize] = useState(4);
   const [erasing, setErasing] = useState(false);
@@ -174,6 +178,41 @@ export function DrawBoard() {
     a.click();
   };
 
+  const saveToAlbum = async () => {
+    const c = canvasRef.current;
+    if (!c || savingAlbum) return;
+    setSavingAlbum(true);
+    try {
+      // Composite onto a warm cream backdrop so transparent areas look lovely in Album
+      const out = document.createElement("canvas");
+      out.width = c.width;
+      out.height = c.height;
+      const ctx = out.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.fillStyle = "#fffaf8";
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(c, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Export failed");
+      const file = new File([blob], `doodle-${Date.now()}.png`, { type: "image/png" });
+      const uploaded = await api.uploadImage(file);
+      const ok = await store.photos.add({
+        url: uploaded.url,
+        thumbnail: uploaded.thumbnail,
+        caption: en ? "Our doodle together 🎨" : "我们的甜蜜涂鸦 🎨",
+        album: en ? "Doodles" : "涂鸦画册",
+      });
+      if (ok) {
+        fireCelebration("confetti");
+        toast("success", en ? "Saved to Album (Doodles) 🎨" : "已保存到「涂鸦画册」啦 🎨");
+      }
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : en ? "Save failed" : "保存到相册失败");
+    } finally {
+      setSavingAlbum(false);
+    }
+  };
+
   return (
     <GlassCard variant="strong" className="p-5">
       <div className="flex items-center gap-2 mb-1">
@@ -243,20 +282,29 @@ export function DrawBoard() {
             className="w-full accent-rose-400"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={!canUndo}
             onClick={undo}
-            className="btn-glass text-sm px-4 flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="btn-glass text-sm px-3.5 flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
             <Undo2 size={14} /> {en ? "Undo" : "撤销"}
           </button>
-          <button onClick={clear} className="btn-glass text-sm flex-1 flex items-center justify-center gap-1.5">
+          <button onClick={clear} className="btn-glass text-sm px-3.5 flex items-center justify-center gap-1.5">
             <RotateCcw size={14} /> {t("games.drawClear")}
           </button>
-          <button onClick={save} className="btn-macaron text-sm flex-1 flex items-center justify-center gap-1.5">
+          <button onClick={save} className="btn-glass text-sm flex-1 flex items-center justify-center gap-1.5">
             <Download size={14} /> {t("games.drawSave")}
+          </button>
+          <button
+            type="button"
+            disabled={savingAlbum}
+            onClick={() => void saveToAlbum()}
+            className="btn-macaron text-sm flex-1 flex items-center justify-center gap-1.5 disabled:opacity-60"
+          >
+            {savingAlbum ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+            {en ? "Save to Album" : "存到相册"}
           </button>
         </div>
       </div>

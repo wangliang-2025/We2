@@ -108,11 +108,13 @@ export async function checkV171(t, { client, url }) {
     const unauth = await fetch(url + "/api/places/search?q=%E5%A4%A7%E7%90%86");
     assert.equal(unauth.status, 401);
 
-    // 登录后命中内置热门城市词典并返回有效坐标
+    // 登录后命中内置热门城市词典并返回有效坐标（支持自然语言如「京都看樱花」）
     const search = await a.call("places/search?q=%E5%A4%A7%E7%90%86");
     assert.ok(Array.isArray(search.results) && search.results.length >= 1);
     const dali = search.results.find(r => r.name.includes("大理"));
     assert.ok(dali && Math.abs(dali.latitude - 25.6) < 0.5 && Math.abs(dali.longitude - 100.2) < 0.5);
+    const kyotoWish = await a.call("places/search?q=" + encodeURIComponent("京都看樱花"));
+    assert.ok(kyotoWish.results.some(r => r.name.includes("京都")));
 
     // 创建时直接携带坐标
     const created = await a.call("places", {
@@ -145,5 +147,16 @@ export async function checkV171(t, { client, url }) {
     // 非法坐标仍被 400 拦截
     await a.call("places", { name: "非法坐标", type: "visited", latitude: 199, longitude: 100 }, "POST", 400);
     await a.call("places/" + created.id, undefined, "DELETE");
+  });
+
+  await t.test("T200-1: 悄悄话正在输入纯内存广播鉴权 + SW 静态白名单覆盖地图 Worker", async () => {
+    const unauth = await fetch(url + "/api/messages/typing", { method: "POST" });
+    assert.equal(unauth.status, 401);
+
+    const res = await a.call("messages/typing", {}, "POST");
+    assert.equal(res.ok, true);
+
+    const swText = await (await fetch(url + "/sw.js")).text();
+    assert.ok(swText.includes("/maplibre-gl-worker.js"));
   });
 }

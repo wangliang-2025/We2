@@ -10,10 +10,11 @@ import { useI18n } from "@/i18n";
 import { useToast, useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Wish } from "@/lib/storage";
-import { ListChecks, Plus, Pencil, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
+import { ListChecks, Plus, Pencil, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon, MapPin, ZoomIn } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn, formatDate } from "@/lib/utils";
 import { fireCelebration } from "@/components/celebration";
+import { searchPresetPlaces, type GeoSuggestion } from "@/lib/geo/places-presets";
 import { api } from "@/lib/api-client";
 import { useRef } from "react";
 
@@ -30,12 +31,17 @@ type CatId = (typeof categories)[number]["id"];
 export default function WishlistPage() {
   const entry = useSearchParams().get("entry");
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const { toast } = useToast();
   const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const [wishes, setWishes] = useState<Wish[]>([]);
   const [draft, setDraft] = useState<Wish | null | undefined>();
   const [filter, setFilter] = useState<"all" | CatId>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "done">("all");
+  const [lightboxImg, setLightboxImg] = useState<{ src: string; caption: string } | null>(null);
+  const [syncingMapId, setSyncingMapId] = useState<string | null>(null);
 
   useEffect(() => {
     const refresh = () => setWishes(store.wishes.list());
@@ -44,9 +50,53 @@ export default function WishlistPage() {
     return () => window.removeEventListener("ld:storage", refresh);
   }, []);
 
-  const filtered = entry ? wishes.filter(w => w.id === entry) : filter === "all" ? wishes : wishes.filter((w) => w.category === filter);
+  const filtered = (entry ? wishes.filter(w => w.id === entry) : filter === "all" ? wishes : wishes.filter((w) => w.category === filter))
+    .filter((w) => statusFilter === "all" ? true : statusFilter === "done" ? w.done : !w.done);
   const completed = wishes.filter((w) => w.done).length;
   const progress = wishes.length === 0 ? 0 : Math.round((completed / wishes.length) * 100);
+
+  const syncWishToMap = async (w: Wish) => {
+    if (syncingMapId) return;
+    const existing = store.places.list().some((p) => p.name.trim() === w.text.trim());
+    if (existing) {
+      toast("info", en ? `"${w.text}" is already on your Love Map` : `「${w.text}」已经在恋爱地图里啦`);
+      return;
+    }
+    setSyncingMapId(w.id);
+    try {
+      let hit: GeoSuggestion | undefined = searchPresetPlaces(w.text, 1)[0];
+      if (!hit) {
+        try {
+          const res = await fetch(`/api/places/search?q=${encodeURIComponent(w.text)}`);
+          if (res.ok) {
+            const data = (await res.json()) as { results?: GeoSuggestion[] };
+            hit = data.results?.[0];
+          }
+        } catch {}
+      }
+      const ok = await store.places.add({
+        name: w.text,
+        type: w.done ? "visited" : "wishlist",
+        notes: w.description || "",
+        emoji: hit?.emoji || "✈️",
+        ...(hit ? { latitude: hit.latitude, longitude: hit.longitude } : {}),
+      });
+      if (ok) {
+        toast(
+          "success",
+          hit
+            ? en
+              ? `Pinned "${w.text}" on your Love Map 🗺️`
+              : `已同步「${w.text}」到恋爱地图并自动定位 🗺️`
+            : en
+              ? `Added "${w.text}" to Love Map`
+              : `已加入恋爱地图想去清单 🗺️`
+        );
+      }
+    } finally {
+      setSyncingMapId(null);
+    }
+  };
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -78,24 +128,48 @@ export default function WishlistPage() {
         </div>
       </GlassCard>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
-        <FilterChip active={!entry && filter === "all"} onClick={() => { if (entry) router.replace("/wishlist"); setFilter("all"); }}>
-          {entry ? "← " : ""}{t("common.all")}
-        </FilterChip>
-        {categories.map((c) => {
-          const Icon = c.icon;
-          return (
-            <FilterChip
-              key={c.id}
-              active={!entry && filter === c.id}
-              onClick={() => { if (entry) router.replace("/wishlist"); setFilter(c.id); }}
-              gradient={c.color}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
+          <FilterChip active={!entry && filter === "all"} onClick={() => { if (entry) router.replace("/wishlist"); setFilter("all"); }}>
+            {entry ? "← " : ""}{t("common.all")}
+          </FilterChip>
+          {categories.map((c) => {
+            const Icon = c.icon;
+            return (
+              <FilterChip
+                key={c.id}
+                active={!entry && filter === c.id}
+                onClick={() => { if (entry) router.replace("/wishlist"); setFilter(c.id); }}
+                gradient={c.color}
+              >
+                <Icon size={12} />
+                {t(`wishlist.cat.${c.id}`)}
+              </FilterChip>
+            );
+          })}
+        </div>
+
+        <div className="glass-light rounded-2xl p-1 inline-flex gap-1 text-xs shrink-0">
+          {([
+            { id: "all", zh: "全部", en: "All" },
+            { id: "pending", zh: "待实现", en: "To do" },
+            { id: "done", zh: "已实现", en: "Done" },
+          ] as const).map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setStatusFilter(st.id)}
+              className={cn(
+                "px-2.5 py-1 rounded-xl font-medium transition-all",
+                statusFilter === st.id
+                  ? "bg-white/80 dark:bg-white/20 shadow-sm font-semibold"
+                  : "opacity-70 hover:opacity-100"
+              )}
             >
-              <Icon size={12} />
-              {t(`wishlist.cat.${c.id}`)}
-            </FilterChip>
-          );
-        })}
+              {en ? st.en : st.zh}
+            </button>
+          ))}
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -147,8 +221,33 @@ export default function WishlistPage() {
                       <p className="text-[11px] opacity-60 mt-0.5 line-clamp-2">{w.description}</p>
                     )}
                     {w.photo && (
-                      // eslint-disable-next-line @next/next/no-img-element -- 私有图片需要浏览器会话
-                      <img src={w.photo} alt="" className="w-12 h-12 rounded-xl object-cover mt-1.5" />
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImg({ src: w.photo!, caption: w.text })}
+                        className="group/img relative mt-1.5 inline-block rounded-xl overflow-hidden focus:outline-none"
+                        aria-label={en ? "Preview photo" : "查看大图"}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- 私有图片需要浏览器会话 */}
+                        <img src={w.photo} alt={w.text} className="w-14 h-14 rounded-xl object-cover group-hover/img:scale-105 transition-transform" />
+                        <span className="absolute inset-0 bg-black/25 opacity-0 group-hover/img:opacity-100 transition-opacity grid place-items-center text-white">
+                          <ZoomIn size={14} />
+                        </span>
+                      </button>
+                    )}
+                    {w.category === "travel" && (
+                      <div className="mt-1.5">
+                        <button
+                          type="button"
+                          disabled={syncingMapId === w.id}
+                          onClick={() => void syncWishToMap(w)}
+                          className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                        >
+                          <MapPin size={11} />
+                          {syncingMapId === w.id
+                            ? en ? "Syncing…" : "同步中…"
+                            : en ? "Pin to Love Map" : "同步到恋爱地图"}
+                        </button>
+                      </div>
                     )}
                     {w.dueDate && (
                       <p className="text-[10px] text-rose-500/80 dark:text-rose-300/80 mt-0.5 tabular-nums">
@@ -190,6 +289,39 @@ export default function WishlistPage() {
           if (filter !== "all") setFilter(category);
         }} onClose={() => setDraft(undefined)} />}
       </ModalPresence>
+
+      <ModalPresence>
+        {lightboxImg && (
+          <ModalLayer
+            onClose={() => setLightboxImg(null)}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="glass-strong glass-highlight rounded-3xl p-3 max-w-2xl w-full relative space-y-2"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxImg(null)}
+                aria-label={t("common.close")}
+                className="absolute top-3 right-3 z-10 p-2 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors"
+              >
+                <X size={18} />
+              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightboxImg.src}
+                alt={lightboxImg.caption}
+                className="w-full max-h-[75vh] object-contain rounded-2xl"
+              />
+              <p className="text-xs text-center opacity-80 px-2 pb-1">{lightboxImg.caption}</p>
+            </motion.div>
+          </ModalLayer>
+        )}
+      </ModalPresence>
     </div>
   );
 }
@@ -214,7 +346,7 @@ function FilterChip({
           ? gradient
             ? `bg-gradient-to-r ${gradient} text-white shadow-md`
             : "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md"
-          : "glass-light glass-highlight hover:bg-white/60"
+          : "glass-light glass-highlight hover:bg-white/60 dark:hover:bg-white/20"
       )}
     >
       {children}
@@ -298,7 +430,7 @@ function NewWishModal({ initial, categoryFilter, onSaved, onClose }: {
                     "flex flex-col items-center gap-1 p-2 rounded-2xl transition-all",
                     category === c.id
                       ? `bg-gradient-to-br ${c.color} text-white shadow-md scale-105`
-                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60"
+                      : "bg-white/40 dark:bg-white/10 hover:bg-white/60 dark:hover:bg-white/20"
                   )}
                 >
                   <Icon size={18} />

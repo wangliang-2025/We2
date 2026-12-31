@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/confirm-provider";
 import { store, type Photo } from "@/lib/storage";
 import { api, request } from "@/lib/api-client";
 import { formatDate, cn } from "@/lib/utils";
-import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart, Download, Calendar } from "lucide-react";
+import { Image as ImageIcon, Upload, ChevronLeft, ChevronRight, Trash2, MapPin, X, Grid3x3, LayoutList, Camera, Clock, Loader2, FolderOpen, Plus, Heart, Download, Calendar, Play, Pause } from "lucide-react";
 import { motion } from "framer-motion";
 
 type View = "grid" | "waterfall" | "polaroid" | "timeline";
@@ -29,6 +29,8 @@ export default function AlbumPage() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [view, setView] = useState<View>("grid");
   const [preview, setPreview] = useState<Photo | null>(null);
+  const [slideshow, setSlideshow] = useState(false);
+  const [slideMs, setSlideMs] = useState<3000 | 5000 | 8000>(5000);
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadBatch, setUploadBatch] = useState<{ total: number; done: number; failed: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -216,7 +218,22 @@ export default function AlbumPage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ViewSwitcher value={view} onChange={setView} />
+        <div className="flex items-center gap-2 flex-wrap">
+          <ViewSwitcher value={view} onChange={setView} />
+          {filteredPhotos.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                setPreview(filteredPhotos[0]);
+                setSlideshow(true);
+              }}
+              className="btn-glass text-xs py-2 px-3 inline-flex items-center gap-1.5"
+            >
+              <Play size={13} className="text-rose-500 fill-rose-500/80" />
+              {en ? "Slideshow" : "浪漫放映"}
+            </button>
+          )}
+        </div>
         <label className="flex gap-2 items-center text-xs opacity-80">
           <input type="checkbox" className="accent-rose-400" checked={original} onChange={e => setOriginal(e.target.checked)} />
           {en ? "Keep originals for my ZIP" : "额外保存原图供本人导出"}
@@ -228,7 +245,7 @@ export default function AlbumPage() {
           <button
             onClick={() => setAlbumFilter(null)}
             className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
-              albumFilter === null ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
+              albumFilter === null ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60 dark:hover:bg-white/20")}
           >
             <FolderOpen size={12} className="inline mr-1" />{t("common.all")}
           </button>
@@ -237,7 +254,7 @@ export default function AlbumPage() {
               key={a}
               onClick={() => { setLimit(60); setAlbumFilter(a); }}
               className={cn("flex-shrink-0 px-3 py-1.5 rounded-2xl text-xs font-medium transition-all",
-                albumFilter === a ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60")}
+                albumFilter === a ? "bg-gradient-to-r from-rose-400 to-purple-400 text-white shadow-md" : "glass-light glass-highlight hover:bg-white/60 dark:hover:bg-white/20")}
             >
               {en && a === "默认相册" ? "Default" : a}
             </button>
@@ -250,7 +267,7 @@ export default function AlbumPage() {
               placeholder={en ? "New album" : "新相册"}
               className="bg-white/30 dark:bg-white/10 rounded-xl px-2 py-1.5 text-xs w-20"
             />
-            <button onClick={createAlbum} className="p-1.5 rounded-xl glass-light glass-highlight hover:bg-white/60">
+            <button onClick={createAlbum} className="p-1.5 rounded-xl glass-light glass-highlight hover:bg-white/60 dark:hover:bg-white/20">
               <Plus size={12} />
             </button>
           </div>
@@ -300,11 +317,24 @@ export default function AlbumPage() {
       </button>}
       <ModalPresence>
         {preview && <Lightbox key={preview.id} photo={preview}
+          index={currentIndex}
+          total={filteredPhotos.length}
+          slideshow={slideshow}
+          slideMs={slideMs}
+          onToggleSlideshow={() => setSlideshow((v) => !v)}
+          onChangeSlideMs={setSlideMs}
           previousUrl={currentIndex > 0 ? filteredPhotos[currentIndex - 1]?.url : undefined}
           nextUrl={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1 ? filteredPhotos[currentIndex + 1]?.url : undefined}
           previous={currentIndex > 0 ? () => setPreview(filteredPhotos[currentIndex - 1]) : undefined}
-          next={currentIndex >= 0 && currentIndex < filteredPhotos.length - 1 ? () => setPreview(filteredPhotos[currentIndex + 1]) : undefined}
-          onClose={() => setPreview(null)} onDelete={() => remove(preview.id)} />}
+          next={
+            currentIndex >= 0 && currentIndex < filteredPhotos.length - 1
+              ? () => setPreview(filteredPhotos[currentIndex + 1])
+              : filteredPhotos.length > 1
+                ? () => setPreview(filteredPhotos[0])
+                : undefined
+          }
+          onClose={() => { setSlideshow(false); setPreview(null); }}
+          onDelete={() => { setSlideshow(false); return remove(preview.id); }} />}
       </ModalPresence>
     </div>
   );
@@ -483,6 +513,12 @@ function TimelineView({ photos, onPreview }: { photos: Photo[]; onPreview: (p: P
 
 function Lightbox({
   photo,
+  index,
+  total,
+  slideshow,
+  slideMs,
+  onToggleSlideshow,
+  onChangeSlideMs,
   onClose,
   onDelete,
   previous,
@@ -490,6 +526,12 @@ function Lightbox({
   previousUrl,
   nextUrl,
 }: {
+  index: number;
+  total: number;
+  slideshow: boolean;
+  slideMs: 3000 | 5000 | 8000;
+  onToggleSlideshow: () => void;
+  onChangeSlideMs: (ms: 3000 | 5000 | 8000) => void;
   previous?: () => void;
   next?: () => void;
   previousUrl?: string;
@@ -564,6 +606,20 @@ function Lightbox({
     if (!action || saving) return;
     if (!dirty || (await askConfirm(t("common.discard")))) action();
   };
+
+  // 幻灯片自动轮播
+  useEffect(() => {
+    if (!slideshow || !next || dirty || saving) return;
+    const timer = setTimeout(() => {
+      next();
+    }, slideMs);
+    return () => clearTimeout(timer);
+  }, [slideshow, slideMs, next, dirty, saving, photo.id]);
+
+  const cycleSpeed = () => {
+    const speeds: Array<3000 | 5000 | 8000> = [3000, 5000, 8000];
+    onChangeSlideMs(speeds[(speeds.indexOf(slideMs) + 1) % speeds.length]);
+  };
   const save = async () => {
     if (saving) return;
     if (!dirty) return onClose();
@@ -587,21 +643,69 @@ function Lightbox({
           if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
           if (e.key === "ArrowLeft") move(previous);
           if (e.key === "ArrowRight") move(next);
+          if (e.key === " " && total > 1) {
+            e.preventDefault();
+            onToggleSlideshow();
+          }
         }}
         tabIndex={-1} data-initial-focus=""
-        initial={{ scale: 0.9, opacity: 0 }}
+        initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        transition={{ type: "spring", duration: 0.4 }}
-        className="glass-strong glass-highlight rounded-3xl p-4 max-w-3xl w-full outline-none max-h-[90vh] overflow-y-auto"
+        exit={{ scale: 0.96, opacity: 0 }}
+        transition={{ duration: 0.28 }}
+        className="glass-strong glass-highlight rounded-3xl p-4 max-w-3xl w-full outline-none max-h-[90vh] overflow-y-auto relative"
         onClick={(e) => e.stopPropagation()}
       >
+        {slideshow && total > 1 && (
+          <div className="h-1 rounded-full bg-white/30 dark:bg-white/10 overflow-hidden mb-3">
+            <motion.div
+              key={`${photo.id}-${slideMs}`}
+              initial={{ width: "0%" }}
+              animate={{ width: "100%" }}
+              transition={{ duration: slideMs / 1000, ease: "linear" }}
+              className="h-full bg-gradient-to-r from-rose-400 via-pink-400 to-purple-400"
+            />
+          </div>
+        )}
         <div className="flex items-center gap-1 mb-2">
           {(previous || next) && <>
             <button disabled={!previous || saving} aria-label={t("common.previousPhoto")} onClick={() => move(previous)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"><ChevronLeft size={18} /></button>
             <button disabled={!next || saving} aria-label={t("common.nextPhoto")} onClick={() => move(next)} className="p-2 rounded-full hover:bg-white/40 dark:hover:bg-white/10 disabled:opacity-30"><ChevronRight size={18} /></button>
           </>}
+          {total > 1 && index >= 0 && (
+            <span className="text-[11px] opacity-60 tabular-nums px-1.5">
+              {index + 1} / {total}
+            </span>
+          )}
           <div className="flex-1" />
+          {total > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleSlideshow}
+                className={cn(
+                  "px-2.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1 transition-all",
+                  slideshow
+                    ? "bg-gradient-to-r from-rose-400 to-pink-400 text-white shadow-sm"
+                    : "hover:bg-white/40 dark:hover:bg-white/10"
+                )}
+                title={slideshow ? (en ? "Pause slideshow (Space)" : "暂停放映（空格）") : (en ? "Play slideshow (Space)" : "开始浪漫放映（空格）")}
+              >
+                {slideshow ? <Pause size={13} /> : <Play size={13} />}
+                <span className="hidden sm:inline">{slideshow ? (en ? "Pause" : "暂停") : (en ? "Play" : "放映")}</span>
+              </button>
+              {slideshow && (
+                <button
+                  type="button"
+                  onClick={cycleSpeed}
+                  className="px-2 py-1 rounded-full text-[11px] font-semibold glass-light hover:bg-white/50 dark:hover:bg-white/15 tabular-nums"
+                  title={en ? "Change interval" : "切换播放间隔"}
+                >
+                  {slideMs / 1000}s
+                </button>
+              )}
+            </>
+          )}
           <a
             href={photo.url}
             download
@@ -630,7 +734,15 @@ function Lightbox({
             const dy = e.changedTouches[0].clientY - touch.current.y;
             touch.current = undefined;
             if (Math.abs(dx) > Math.max(60, Math.abs(dy) * 2)) move(dx > 0 ? previous : next);
-          }} className="w-full max-h-[60vh] object-contain rounded-2xl mb-4" />
+          }} className={cn("w-full object-contain rounded-2xl mb-4", slideshow ? "max-h-[70vh]" : "max-h-[60vh]")} />
+        {slideshow ? (
+          <div className="glass-light rounded-2xl px-4 py-3 text-center space-y-1">
+            {photo.caption && <p className="text-sm font-medium">{photo.caption}</p>}
+            <p className="text-xs opacity-65 tabular-nums">
+              {[formatDate(photo.createdAt), photo.location, photo.album].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+        ) : (
         <div className="space-y-3">
           <textarea
             value={caption}
@@ -707,6 +819,7 @@ function Lightbox({
             </button>
           </div>
         </div>
+        )}
       </motion.div>
     </ModalLayer>
   );
