@@ -489,7 +489,7 @@ export const store = {
     more: () => loadMore("photos"),
     add: (photo: Omit<Photo, "id" | "createdAt">) =>
       save(() => api.addPhoto(photo), data => { cache.photos = [data as Photo, ...cache.photos]; photoCount++; }),
-    update: (id: string, patch: Partial<Photo>) =>
+    update: (id: string, patch: Partial<Photo> & { date?: string }) =>
       save(() => api.patchPhoto(id, patch), data => {
         cache.photos = cache.photos.map(p => p.id === id ? data as Photo : p);
       }),

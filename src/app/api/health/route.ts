@@ -15,6 +15,7 @@ export async function GET() {
     // 校验最新 schema 关键列与表存在，防止升级漏跑数据库迁移
     await prisma.user.findFirst({ select: { id: true, aiBackupConfig: true } });
     await prisma.homeLayout.findFirst({ select: { userId: true } });
+    await prisma.stickyNote.findFirst({ select: { id: true } });
     const uploadDir = path.resolve(process.env.UPLOAD_DIR || "./uploads");
     await access(uploadDir, constants.R_OK | constants.W_OK).catch(async () => {
       // 首次启动尚未创建 uploads 目录时，仅校验父目录可写性

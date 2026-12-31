@@ -191,7 +191,7 @@ export const api = {
   readMessages: (id: string) => request("/api/messages/read", { method: "POST", body: JSON.stringify({ id }) }),
   addPhoto: (data: { url: string; thumbnail?: string; caption?: string; location?: string; album?: string }) =>
     request<unknown>("/api/photos", { method: "POST", body: JSON.stringify(data) }),
-  patchPhoto: (id: string, data: { caption?: string; location?: string; album?: string }) =>
+  patchPhoto: (id: string, data: { caption?: string; location?: string; album?: string; date?: string }) =>
     request<unknown>(`/api/photos/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   removePhoto: (id: string) => request<unknown>(`/api/photos/${id}`, { method: "DELETE" }),
   uploadImage: (file: File, original = false) => {
@@ -202,6 +202,12 @@ export const api = {
       "/api/upload",
       { method: "POST", body: fd }
     );
+  },
+  uploadAudio: (file: Blob, duration: number, filename = "voice.webm") => {
+    const fd = new FormData();
+    fd.append("file", file, filename);
+    fd.append("duration", String(Math.max(1, Math.round(duration))));
+    return request<{ url: string; duration: number }>("/api/upload/audio", { method: "POST", body: fd });
   },
 
   // ===== Diaries =====

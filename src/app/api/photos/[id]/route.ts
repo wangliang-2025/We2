@@ -11,13 +11,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const body = await req.json();
     const photo = await prisma.photo.findUnique({ where: { id: params.id } });
     if (!photo || photo.coupleId !== me.coupleId) throw new ApiError(404, "找不到");
+    const data: { caption?: string | null; location?: string | null; album?: string | null; createdAt?: Date } = {};
+    if ("caption" in body) data.caption = body.caption === "" ? null : body.caption;
+    if ("location" in body) data.location = body.location === "" ? null : body.location;
+    if ("album" in body) data.album = body.album === "" ? null : body.album;
+    if (typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+      const dt = new Date(`${body.date}T12:00:00.000Z`);
+      if (!Number.isNaN(dt.getTime())) data.createdAt = dt;
+    }
     const saved = await prisma.photo.update({
       where: { id: params.id },
-      data: {
-        caption: body.caption === "" ? null : body.caption,
-        location: body.location === "" ? null : body.location,
-        album: body.album === "" ? null : body.album,
-      },
+      data,
     });
     publish(me.coupleId, { type: "sync", actorId: me.id });
     return saved;
