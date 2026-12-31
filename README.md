@@ -4,7 +4,7 @@
 
 **一个属于你们两个人的私密花园 · A Private Space Just for Two**
 
-[![Version](https://img.shields.io/badge/version-v1.7.0-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.7.0)
+[![Version](https://img.shields.io/badge/version-v1.7.1-ff8fa3?style=flat-square)](https://github.com/wangliang-2025/We2/releases/tag/v1.7.1)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-SQLite-2d3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
@@ -23,7 +23,7 @@
 - **真正私密的自托管空间**：数据完全保存在你自己的 SQLite 与本地目录中，支持私密日记、时间胶囊解锁、个人私密收藏、默认仅自己可见的偏好档案与严格权限隔离。
 - **双人实时陪伴体验**：相恋计时、双城天气、下次见面倒计时、每日情侣问答（双方答完原子揭晓）、悄悄话引用回复与已读回执、心情打卡与抱抱/摸摸头互动。
 - **把回忆沉淀成时间线**：自动汇聚「那年今日」、跨模块恋爱时光轴、共同月历，以及按统一口径生成的月度/年度回忆报告、回忆相册与脱敏分享卡片。
-- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 78 项端到端集成测试守护。
+- **为长期使用而设计的工程细节**：个人分卷 ZIP 备份与整站 GFS 自动备份恢复演练、可选本机离线草稿与消息幂等重试、分事件多渠道推送与免打扰、以及 81 项端到端集成测试守护。
 
 ---
 
@@ -169,7 +169,12 @@ tests/                # 覆盖 V1.3.0 → V1.5.0 的端到端集成测试套件
 
 ## 📋 版本更新记录
 
-### V1.7.0（当前版本）· 冰箱贴、语音便签、决策转盘、默契打卡、存钱罐与隐私锁屏
+### V1.7.1（当前版本）· 深度安全审计修复、边界逻辑加固与数据完整闭环
+- **媒体安全与脱敏**：语音上传新增容器魔数字节头校验（拦截伪装 MIME），`/api/uploads` 补齐 `X-Content-Type-Options: nosniff`；语音消息在推送通知、引用回复与私密收藏中统一格式化为 `[语音 N″]`，删除语音消息自动清理无引用孤儿文件。
+- **统计与检索边界修复**：共同存钱罐改用数据库 `groupBy` 全量聚合（修复超过 40 笔存入丢失总额缺陷）并支持小数金额（如 `¥5.20`/`¥13.14`）与 100% 达成徽章；默契打卡解除 90 天连续天数截断并禁止未来/非法日期打卡；全局搜索 `GET /api/search` 升级为数据库全历史检索（取消 400 条盲区）；照片改期严格校验真实历法日期。
+- **锁屏与数据闭环**：毛玻璃隐私锁屏新增「忘记密码？退出登录并重置」安全逃生通道，自动避让登录/离线页并在主动登出时清理；个人备份与恢复补齐 V1.7.0 的冰箱贴、默契打卡与共同存钱罐；集成测试增至 **81 项**。
+
+### V1.7.0 · 冰箱贴、语音便签、决策转盘、默契打卡、存钱罐与隐私锁屏
 - **新增情侣核心玩法**：
   - 🏠 **首页情侣冰箱贴**：最多 6 张马卡龙磁贴便利贴，支持 5 色切换、实时同步、编辑与撕下。
   - 🎙️ **悄悄话语音便签**：聊天内置 60 秒语音录制与私有鉴权上传，支持 HTTP `Range 206` 流式播放与液态玻璃波形气泡。

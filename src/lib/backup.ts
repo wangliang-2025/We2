@@ -197,6 +197,11 @@ export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
     dailyQuestions,
     dailyAnswersAll,
     reviewAlbums,
+    stickyNotes,
+    coupleHabits,
+    habitCheckins,
+    savingsGoals,
+    savingsDeposits,
   ] = await prisma.$transaction([
       prisma.photo.findMany({ where }),
       prisma.diary.findMany({ where: { ...where, OR: [{ authorId: me.id }, { privacy: { not: "private" } }] } }),
@@ -216,6 +221,11 @@ export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
       prisma.dailyQuestion.findMany({ where }),
       prisma.dailyAnswer.findMany({ where }),
       prisma.reviewAlbum.findMany({ where: { ...where, userId: me.id } }),
+      prisma.stickyNote.findMany({ where }),
+      prisma.coupleHabit.findMany({ where }),
+      prisma.habitCheckin.findMany({ where: { ...where, userId: me.id } }),
+      prisma.savingsGoal.findMany({ where }),
+      prisma.savingsDeposit.findMany({ where: { ...where, userId: me.id } }),
     ]);
   // 严格遵守每日问答未揭晓隔离：未揭晓题目仅导出本人答案，绝不导出对方未揭晓答案。
   const revealedIds = new Set(dailyQuestions.filter(q => q.revealedAt !== null).map(q => q.id));
@@ -245,6 +255,11 @@ export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
     dailyQuestions,
     dailyAnswers,
     reviewAlbums,
+    stickyNotes,
+    coupleHabits,
+    habitCheckins,
+    savingsGoals,
+    savingsDeposits,
   };
 }
 
@@ -1006,6 +1021,105 @@ export async function restoreBackup(
           periodKey: al.periodKey,
           coverPhotoId: cleanCover,
           photoIds: JSON.stringify(cleanIds),
+        },
+      });
+      plan.report.restored++;
+    }
+
+    // V1.7.0：冰箱贴、默契习惯与共同存钱罐（向后兼容旧备份，仅无覆盖追加）
+    const noteRows = Array.isArray((backup as { stickyNotes?: unknown[] }).stickyNotes)
+      ? (backup as { stickyNotes: Array<Record<string, unknown>> }).stickyNotes
+      : [];
+    for (const n of noteRows) {
+      if (n.coupleId !== me.coupleId || n.authorId !== me.id || typeof n.id !== "string" || typeof n.content !== "string") continue;
+      const exists = await tx.stickyNote.findUnique({ where: { id: n.id }, select: { id: true } });
+      if (exists) continue;
+      await tx.stickyNote.create({
+        data: {
+          id: n.id,
+          coupleId: me.coupleId,
+          authorId: me.id,
+          content: n.content.slice(0, 160),
+          color: typeof n.color === "string" ? n.color : "pink",
+        },
+      });
+      plan.report.restored++;
+    }
+
+    const habitRows = Array.isArray((backup as { coupleHabits?: unknown[] }).coupleHabits)
+      ? (backup as { coupleHabits: Array<Record<string, unknown>> }).coupleHabits
+      : [];
+    for (const h of habitRows) {
+      if (h.coupleId !== me.coupleId || typeof h.id !== "string" || typeof h.title !== "string") continue;
+      const exists = await tx.coupleHabit.findUnique({ where: { id: h.id }, select: { id: true } });
+      if (exists) continue;
+      await tx.coupleHabit.create({
+        data: {
+          id: h.id,
+          coupleId: me.coupleId,
+          title: h.title.slice(0, 40),
+          emoji: typeof h.emoji === "string" ? h.emoji.slice(0, 8) : "✨",
+          archived: h.archived === true,
+        },
+      });
+      plan.report.restored++;
+    }
+
+    const checkinRows = Array.isArray((backup as { habitCheckins?: unknown[] }).habitCheckins)
+      ? (backup as { habitCheckins: Array<Record<string, unknown>> }).habitCheckins
+      : [];
+    for (const c of checkinRows) {
+      if (c.coupleId !== me.coupleId || c.userId !== me.id || typeof c.habitId !== "string" || typeof c.date !== "string") continue;
+      const hExists = await tx.coupleHabit.findUnique({ where: { id: c.habitId, coupleId: me.coupleId }, select: { id: true } });
+      if (!hExists) continue;
+      const exists = await tx.habitCheckin.findUnique({
+        where: { habitId_userId_date: { habitId: c.habitId, userId: me.id, date: c.date } },
+        select: { id: true },
+      });
+      if (exists) continue;
+      await tx.habitCheckin.create({
+        data: { habitId: c.habitId, coupleId: me.coupleId, userId: me.id, date: c.date },
+      });
+      plan.report.restored++;
+    }
+
+    const goalRows = Array.isArray((backup as { savingsGoals?: unknown[] }).savingsGoals)
+      ? (backup as { savingsGoals: Array<Record<string, unknown>> }).savingsGoals
+      : [];
+    for (const g of goalRows) {
+      if (g.coupleId !== me.coupleId || typeof g.id !== "string" || typeof g.title !== "string" || typeof g.targetCents !== "number") continue;
+      const exists = await tx.savingsGoal.findUnique({ where: { id: g.id }, select: { id: true } });
+      if (exists) continue;
+      await tx.savingsGoal.create({
+        data: {
+          id: g.id,
+          coupleId: me.coupleId,
+          title: g.title.slice(0, 60),
+          emoji: typeof g.emoji === "string" ? g.emoji.slice(0, 8) : "🐷",
+          targetCents: Math.max(100, Math.round(g.targetCents)),
+          deadline: typeof g.deadline === "string" ? g.deadline : null,
+        },
+      });
+      plan.report.restored++;
+    }
+
+    const depRows = Array.isArray((backup as { savingsDeposits?: unknown[] }).savingsDeposits)
+      ? (backup as { savingsDeposits: Array<Record<string, unknown>> }).savingsDeposits
+      : [];
+    for (const d of depRows) {
+      if (d.coupleId !== me.coupleId || d.userId !== me.id || typeof d.id !== "string" || typeof d.goalId !== "string" || typeof d.amountCents !== "number") continue;
+      const gExists = await tx.savingsGoal.findUnique({ where: { id: d.goalId, coupleId: me.coupleId }, select: { id: true } });
+      if (!gExists) continue;
+      const exists = await tx.savingsDeposit.findUnique({ where: { id: d.id }, select: { id: true } });
+      if (exists) continue;
+      await tx.savingsDeposit.create({
+        data: {
+          id: d.id,
+          goalId: d.goalId,
+          coupleId: me.coupleId,
+          userId: me.id,
+          amountCents: Math.max(1, Math.round(d.amountCents)),
+          note: typeof d.note === "string" ? d.note.slice(0, 80) : null,
         },
       });
       plan.report.restored++;
