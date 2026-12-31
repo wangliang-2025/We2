@@ -19,16 +19,23 @@ export async function GET() {
 export async function POST(req: Request) {
   return apiHandler(async () => {
     const me = await requireUser();
-    const { id, action } = await req.json();
-    if (typeof id !== "string" || !["restore", "purge"].includes(action)) throw new ApiError(400, "操作无效");
+    const { id, originalId, action } = await req.json();
+    const hasId = typeof id === "string" && id.length > 0;
+    const hasOriginal = typeof originalId === "string" && originalId.length > 0 && action === "restore";
+    if ((!hasId && !hasOriginal) || !["restore", "purge"].includes(action)) throw new ApiError(400, "操作无效");
     const item = await prisma.$transaction(async tx => {
-      const row = await tx.trash.findFirst({ where: { id, coupleId: me.coupleId, expiresAt: { gt: new Date() } } });
+      const row = hasId
+        ? await tx.trash.findFirst({ where: { id, coupleId: me.coupleId, expiresAt: { gt: new Date() } } })
+        : await tx.trash.findFirst({
+            where: { originalId, coupleId: me.coupleId, deletedBy: me.id, expiresAt: { gt: new Date() } },
+            orderBy: { deletedAt: "desc" },
+          });
       const info = row && trashInfo(row, me);
       if (!row || !info) throw new ApiError(404, "记录不存在或已过期");
       if (action === "restore" ? !info.canRestore : !info.canPurge) throw new ApiError(403, "没有操作权限");
       if (action === "restore") await restore(tx, row);
       if (action === "purge") await purgeTargetInteractions(tx, row.coupleId, row.kind, row.originalId);
-      await tx.trash.delete({ where: { id } });
+      await tx.trash.delete({ where: { id: row.id } });
       return row;
     });
     if (action === "purge") await removeMedia(item);

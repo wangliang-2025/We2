@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
+import { useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { api, RequestError } from "@/lib/api-client";
 import { store, type Diary } from "@/lib/storage";
@@ -52,6 +53,7 @@ export default function DiaryPage() {
   const entry = useSearchParams().get("entry");
   const router = useRouter();
   const { t, locale } = useI18n();
+  const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const en = locale === "en";
   const [diaries, setDiaries] = useState<Diary[]>([]);
@@ -105,6 +107,7 @@ export default function DiaryPage() {
     if (await askConfirm(t("diary.deleteConfirm")) && await store.diaries.remove(id)) {
       const uid = store.myId(), cid = store.coupleId();
       if (uid && cid) void deleteLocalDraft(uid, cid, id);
+      undoToast(id);
       if (entry) router.replace("/diary");
     }
   };

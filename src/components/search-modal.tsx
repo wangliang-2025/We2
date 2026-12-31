@@ -4,7 +4,7 @@ import { ModalLayer } from "@/components/ui/modal-layer";
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api-client";
+import { api, request } from "@/lib/api-client";
 import { useI18n } from "@/i18n";
 import { store, type Photo } from "@/lib/storage";
 import {
@@ -15,23 +15,32 @@ import {
   ListChecks,
   RotateCcw,
   CalendarHeart,
+  CalendarDays,
   MapPin,
   Clock,
   BarChart3,
   Heart,
+  MessagesSquare,
+  MessageCircleHeart,
 } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 const LAST_QUERY_KEY = "we2_last_search";
 
 type ResultItem = {
-  kind: "photo" | "diary" | "wish" | "anniversary" | "place";
+  kind: "photo" | "diary" | "wish" | "anniversary" | "place" | "message" | "question" | "event";
   id: string;
   title: string;
   subtitle?: string;
   href: string;
+};
+
+type ExtraSearchRes = {
+  messages: Array<{ id: string; preview: string; createdAt: string }>;
+  questions: Array<{ id: string; date: string; questionZh: string; questionEn: string; preview?: string }>;
+  events: Array<{ id: string; title: string; eventDate: string; kind: string; location: string | null; status: string }>;
 };
 
 const QUICK_LINKS = [
@@ -76,6 +85,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
     setState("loading");
     const timer = setTimeout(async () => {
       let photos: Photo[] = [];
+      let extra: ExtraSearchRes = { messages: [], questions: [], events: [] };
       const wishes = store.wishes
         .list()
         .filter(w => [w.text, w.description].some(value => value?.toLowerCase().includes(q)))
@@ -90,11 +100,13 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
         .slice(0, 10);
       const items: ResultItem[] = [];
       try {
-        const [diaries, matches] = await Promise.all([
+        const [diaries, matches, extraRes] = await Promise.all([
           api.searchDiaries(q, controller.signal),
           api.searchPhotos(q, controller.signal),
+          request<ExtraSearchRes>(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal }),
         ]);
         photos = matches;
+        extra = extraRes;
         if (controller.signal.aborted) return;
         for (const d of diaries) {
           items.push({
@@ -109,6 +121,33 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
       } catch {
         if (controller.signal.aborted) return;
         setState("failed");
+      }
+      for (const m of extra.messages) {
+        items.push({
+          kind: "message",
+          id: m.id,
+          title: m.preview,
+          subtitle: `${en ? "Chat" : "悄悄话"} · ${formatDate(m.createdAt, true)}`,
+          href: "/chat?locate=" + encodeURIComponent(m.id),
+        });
+      }
+      for (const ev of extra.events) {
+        items.push({
+          kind: "event",
+          id: ev.id,
+          title: ev.title,
+          subtitle: [ev.eventDate, ev.location].filter(Boolean).join(" · "),
+          href: `/anniversary?tab=calendar&date=${encodeURIComponent(ev.eventDate)}`,
+        });
+      }
+      for (const qItem of extra.questions) {
+        items.push({
+          kind: "question",
+          id: qItem.id,
+          title: en ? qItem.questionEn : qItem.questionZh,
+          subtitle: qItem.preview ? `${qItem.date} · ${qItem.preview}` : qItem.date,
+          href: "/timeline",
+        });
       }
       for (const p of photos) {
         items.push({
@@ -134,7 +173,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
           id: a.id,
           title: `${a.emoji || "🎂"} ${a.name}`,
           subtitle: a.date,
-          href: "/anniversary",
+          href: `/anniversary?tab=calendar&date=${encodeURIComponent(a.date)}`,
         });
       }
       for (const p of places) {
@@ -173,6 +212,9 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
   const iconFor = (kind: ResultItem["kind"]) => {
     if (kind === "photo") return ImageIcon;
     if (kind === "diary") return BookHeart;
+    if (kind === "message") return MessagesSquare;
+    if (kind === "question") return MessageCircleHeart;
+    if (kind === "event") return CalendarDays;
     if (kind === "anniversary") return CalendarHeart;
     if (kind === "place") return MapPin;
     return ListChecks;
@@ -206,7 +248,11 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
               setCompositionTick(n => n + 1);
             }}
             maxLength={200}
-            placeholder={en ? "Search photos, diaries, wishes, places…" : "搜索照片、日记、心愿、纪念日或足迹…"}
+            placeholder={
+              en
+                ? "Search chats, diaries, photos, events, Q&A, wishes…"
+                : "搜索悄悄话、日记、照片、日程、问答、心愿或足迹…"
+            }
             className="flex-1 min-w-0 bg-transparent outline-none text-base sm:text-lg font-medium placeholder:opacity-40"
           />
           {query && (
@@ -214,7 +260,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
               type="button"
               aria-label={en ? "Clear search" : "清空搜索"}
               onClick={() => setQuery("")}
-              className="p-1.5 rounded-full hover:bg-white/40 opacity-60 hover:opacity-100"
+              className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10 opacity-60 hover:opacity-100"
             >
               <RotateCcw size={14} />
             </button>
@@ -223,7 +269,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
             type="button"
             aria-label={t("common.close")}
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-white/40"
+            className="p-1.5 rounded-full hover:bg-white/40 dark:hover:bg-white/10"
           >
             <X size={18} />
           </button>
@@ -248,6 +294,14 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {state === "loading" && (
+          <div className="space-y-2 py-1" aria-busy="true">
+            <div className="h-14 rounded-2xl glass-skeleton" />
+            <div className="h-14 rounded-2xl glass-skeleton" />
+            <div className="h-14 rounded-2xl glass-skeleton" />
           </div>
         )}
 
@@ -282,14 +336,14 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{r.title}</div>
-                  {r.subtitle && <div className="text-[10px] opacity-50 truncate">{r.subtitle}</div>}
+                  {r.subtitle && <div className="text-[10px] opacity-55 truncate">{r.subtitle}</div>}
                 </div>
               </Link>
             );
           })}
         </div>
         {results.length > 0 && (
-          <div className="mt-3 pt-2 border-t border-white/20 text-[10px] opacity-50 hidden sm:flex justify-between">
+          <div className="mt-3 pt-2 border-t border-white/20 dark:border-white/10 text-[10px] opacity-50 hidden sm:flex justify-between">
             <span>{en ? "↑↓ navigate · Enter open · Esc close" : "↑↓ 切换 · Enter 打开 · Esc 关闭"}</span>
             <span>{results.length} {en ? "results" : "条结果"}</span>
           </div>

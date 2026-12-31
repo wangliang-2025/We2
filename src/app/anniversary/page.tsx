@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { SharedCalendar } from "@/components/calendar/shared-calendar";
 import { useI18n } from "@/i18n";
+import { useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Anniversary } from "@/lib/storage";
 import { CalendarDays, CalendarHeart, Plus, Pencil, Trash2, X, Sparkles } from "lucide-react";
@@ -18,6 +19,7 @@ const presetEmojis = ["💝", "🎂", "💍", "🌹", "🎉", "💖", "🍰", "�
 
 export default function AnniversaryPage() {
   const { t, locale } = useI18n();
+  const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const en = locale === "en";
   const [items, setItems] = useState<Anniversary[]>([]);
@@ -41,7 +43,9 @@ export default function AnniversaryPage() {
     .sort((a, b) => Number(a._days < 0) - Number(b._days < 0) || Math.abs(a._days) - Math.abs(b._days));
 
   const remove = async (id: string) => {
-    if (await askConfirm(t("anniversary.deleteConfirm"))) void store.anniversaries.remove(id);
+    if (await askConfirm(t("anniversary.deleteConfirm"))) {
+      if (await store.anniversaries.remove(id)) undoToast(id);
+    }
   };
 
   return (

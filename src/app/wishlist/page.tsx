@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { GlassCard } from "@/components/ui/glass-card";
 import { useI18n } from "@/i18n";
-import { useToast } from "@/components/toast-provider";
+import { useToast, useUndoToast } from "@/components/toast-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { store, type Wish } from "@/lib/storage";
 import { ListChecks, Plus, Pencil, Check, Trash2, X, Plane, UtensilsCrossed, Sparkles, Home as HomeIcon, Target, Image as ImageIcon } from "lucide-react";
@@ -30,6 +30,7 @@ export default function WishlistPage() {
   const entry = useSearchParams().get("entry");
   const router = useRouter();
   const { t } = useI18n();
+  const undoToast = useUndoToast();
   const askConfirm = useConfirm();
   const [wishes, setWishes] = useState<Wish[]>([]);
   const [draft, setDraft] = useState<Wish | null | undefined>();
@@ -158,7 +159,15 @@ export default function WishlistPage() {
                     <Pencil size={14} />
                   </button>
                   <button aria-label={t("common.delete")}
-                    onClick={async () => { if (await askConfirm(t("common.deleteConfirm"))) void store.wishes.remove(w.id).then(ok => { if (ok && entry) router.replace("/wishlist"); }); }}
+                    onClick={async () => {
+                      if (await askConfirm(t("common.deleteConfirm"))) {
+                        const ok = await store.wishes.remove(w.id);
+                        if (ok) {
+                          undoToast(w.id);
+                          if (entry) router.replace("/wishlist");
+                        }
+                      }
+                    }}
                     className="opacity-50 group-hover:opacity-100 hover:text-rose-500 transition-all p-1"
                   >
                     <Trash2 size={14} />
