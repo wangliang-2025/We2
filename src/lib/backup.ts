@@ -178,8 +178,26 @@ export async function hashFile(filePath: string): Promise<string> {
 
 export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
   const where = { coupleId: me.coupleId };
-  const [photos, diaries, messages, anniversaries, wishes, places, moods, complaints, bottles, drafts, preferences, favorites, homeLayout] =
-    await prisma.$transaction([
+  const [
+    photos,
+    diaries,
+    messages,
+    anniversaries,
+    wishes,
+    places,
+    moods,
+    complaints,
+    bottles,
+    drafts,
+    preferences,
+    favorites,
+    homeLayout,
+    calendarEvents,
+    eventReminderPrefs,
+    dailyQuestions,
+    dailyAnswersAll,
+    reviewAlbums,
+  ] = await prisma.$transaction([
       prisma.photo.findMany({ where }),
       prisma.diary.findMany({ where: { ...where, OR: [{ authorId: me.id }, { privacy: { not: "private" } }] } }),
       prisma.message.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
@@ -193,7 +211,15 @@ export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
       prisma.preferenceItem.findMany({ where: { ...where, userId: me.id } }),
       prisma.favorite.findMany({ where: { ...where, userId: me.id } }),
       prisma.homeLayout.findUnique({ where: { userId_coupleId: { userId: me.id, coupleId: me.coupleId } } }),
+      prisma.calendarEvent.findMany({ where }),
+      prisma.eventReminderPref.findMany({ where: { ...where, userId: me.id } }),
+      prisma.dailyQuestion.findMany({ where }),
+      prisma.dailyAnswer.findMany({ where }),
+      prisma.reviewAlbum.findMany({ where: { ...where, userId: me.id } }),
     ]);
+  // 严格遵守每日问答未揭晓隔离：未揭晓题目仅导出本人答案，绝不导出对方未揭晓答案。
+  const revealedIds = new Set(dailyQuestions.filter(q => q.revealedAt !== null).map(q => q.id));
+  const dailyAnswers = dailyAnswersAll.filter(a => a.userId === me.id || revealedIds.has(a.questionId));
   const today = homeToday();
   return {
     version: 1,
@@ -214,6 +240,11 @@ export async function snapshot(me: Awaited<ReturnType<typeof requireUser>>) {
     preferences,
     favorites,
     homeLayout,
+    calendarEvents,
+    eventReminderPrefs,
+    dailyQuestions,
+    dailyAnswers,
+    reviewAlbums,
   };
 }
 
@@ -842,6 +873,142 @@ export async function restoreBackup(
           },
         });
       }
+    }
+
+    // V1.5.1: 补齐共同日程、提醒偏好、每日问答（本人答案）与回忆相册的安全增量恢复。
+    const calRows = Array.isArray((backup as { calendarEvents?: unknown[] }).calendarEvents)
+      ? (backup as { calendarEvents: Array<Record<string, unknown>> }).calendarEvents
+      : [];
+    for (const ev of calRows) {
+      if (ev.coupleId !== me.coupleId || typeof ev.id !== "string" || typeof ev.title !== "string" || typeof ev.eventDate !== "string") continue;
+      const existsEv = await tx.calendarEvent.findUnique({ where: { id: ev.id }, select: { id: true } });
+      if (existsEv) continue;
+      await tx.calendarEvent.create({
+        data: {
+          id: ev.id,
+          coupleId: me.coupleId,
+          authorId: typeof ev.authorId === "string" ? ev.authorId : me.id,
+          kind: typeof ev.kind === "string" ? ev.kind : "date",
+          title: ev.title,
+          allDay: ev.allDay !== false,
+          eventDate: ev.eventDate,
+          startAt: typeof ev.startAt === "string" ? new Date(ev.startAt) : null,
+          timezone: typeof ev.timezone === "string" ? ev.timezone : null,
+          location: typeof ev.location === "string" ? ev.location : null,
+          notes: typeof ev.notes === "string" ? ev.notes : null,
+          status: ev.status === "cancelled" ? "cancelled" : "active",
+          wishId: typeof ev.wishId === "string" ? ev.wishId : null,
+          placeId: typeof ev.placeId === "string" ? ev.placeId : null,
+          version: typeof ev.version === "number" && Number.isInteger(ev.version) ? ev.version : 1,
+        },
+      });
+      plan.report.restored++;
+    }
+
+    const remRows = Array.isArray((backup as { eventReminderPrefs?: unknown[] }).eventReminderPrefs)
+      ? (backup as { eventReminderPrefs: Array<Record<string, unknown>> }).eventReminderPrefs
+      : [];
+    for (const pref of remRows) {
+      if (pref.userId !== me.id || pref.coupleId !== me.coupleId || typeof pref.eventId !== "string" || typeof pref.offsets !== "string") continue;
+      const evExists = await tx.calendarEvent.findUnique({ where: { id: pref.eventId, coupleId: me.coupleId }, select: { id: true } });
+      if (!evExists) continue;
+      const existsPref = await tx.eventReminderPref.findUnique({
+        where: { userId_eventId: { userId: me.id, eventId: pref.eventId } },
+        select: { userId: true },
+      });
+      if (existsPref) continue;
+      await tx.eventReminderPref.create({
+        data: { userId: me.id, coupleId: me.coupleId, eventId: pref.eventId, offsets: pref.offsets },
+      });
+      plan.report.restored++;
+    }
+
+    const dqRows = Array.isArray((backup as { dailyQuestions?: unknown[] }).dailyQuestions)
+      ? (backup as { dailyQuestions: Array<Record<string, unknown>> }).dailyQuestions
+      : [];
+    const questionIdMap = new Map<string, string>();
+    for (const dq of dqRows) {
+      if (dq.coupleId !== me.coupleId || typeof dq.id !== "string" || typeof dq.date !== "string" || typeof dq.questionZh !== "string") continue;
+      const existing = await tx.dailyQuestion.findUnique({
+        where: { coupleId_date: { coupleId: me.coupleId, date: dq.date } },
+        select: { id: true },
+      });
+      if (existing) {
+        questionIdMap.set(dq.id, existing.id);
+        continue;
+      }
+      await tx.dailyQuestion.create({
+        data: {
+          id: dq.id,
+          coupleId: me.coupleId,
+          date: dq.date,
+          promptKey: typeof dq.promptKey === "string" ? dq.promptKey : `restored:${dq.date}`,
+          category: typeof dq.category === "string" ? dq.category : "daily",
+          questionZh: dq.questionZh,
+          questionEn: typeof dq.questionEn === "string" ? dq.questionEn : dq.questionZh,
+          skipped: dq.skipped === true,
+          revealedAt: null,
+          revealedOn: null,
+        },
+      });
+      questionIdMap.set(dq.id, dq.id);
+      plan.report.restored++;
+    }
+
+    // 个人导入仅允许恢复本人答案，绝不替对方作答或触发揭晓。
+    const daRows = Array.isArray((backup as { dailyAnswers?: unknown[] }).dailyAnswers)
+      ? (backup as { dailyAnswers: Array<Record<string, unknown>> }).dailyAnswers
+      : [];
+    for (const da of daRows) {
+      if (da.userId !== me.id || da.coupleId !== me.coupleId || typeof da.questionId !== "string" || typeof da.content !== "string") continue;
+      const targetQId = questionIdMap.get(da.questionId) ?? da.questionId;
+      const qExists = await tx.dailyQuestion.findUnique({ where: { id: targetQId, coupleId: me.coupleId }, select: { id: true } });
+      if (!qExists) continue;
+      const existsAns = await tx.dailyAnswer.findUnique({
+        where: { questionId_userId: { questionId: targetQId, userId: me.id } },
+        select: { id: true },
+      });
+      if (existsAns) continue;
+      await tx.dailyAnswer.create({
+        data: {
+          questionId: targetQId,
+          coupleId: me.coupleId,
+          userId: me.id,
+          content: da.content,
+        },
+      });
+      plan.report.restored++;
+    }
+
+    const albumRows = Array.isArray((backup as { reviewAlbums?: unknown[] }).reviewAlbums)
+      ? (backup as { reviewAlbums: Array<Record<string, unknown>> }).reviewAlbums
+      : [];
+    for (const al of albumRows) {
+      if (al.userId !== me.id || al.coupleId !== me.coupleId || typeof al.periodKey !== "string" || typeof al.photoIds !== "string") continue;
+      const existsAl = await tx.reviewAlbum.findUnique({
+        where: { userId_coupleId_periodKey: { userId: me.id, coupleId: me.coupleId, periodKey: al.periodKey } },
+        select: { userId: true },
+      });
+      if (existsAl) continue;
+      let parsedIds: unknown = [];
+      try { parsedIds = JSON.parse(al.photoIds); } catch {}
+      const rawIds = Array.isArray(parsedIds) ? parsedIds.filter((x): x is string => typeof x === "string") : [];
+      const livePhotos = rawIds.length
+        ? await tx.photo.findMany({ where: { coupleId: me.coupleId, id: { in: rawIds } }, select: { id: true } })
+        : [];
+      const liveSet = new Set(livePhotos.map(p => p.id));
+      const cleanIds = rawIds.filter(id => liveSet.has(id));
+      const cleanCover = typeof al.coverPhotoId === "string" && liveSet.has(al.coverPhotoId) ? al.coverPhotoId : cleanIds[0] ?? null;
+      await tx.reviewAlbum.create({
+        data: {
+          userId: me.id,
+          coupleId: me.coupleId,
+          periodKey: al.periodKey,
+          coverPhotoId: cleanCover,
+          photoIds: JSON.stringify(cleanIds),
+        },
+      });
+      plan.report.restored++;
     }
 
     const trashCleanup = {
